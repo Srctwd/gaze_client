@@ -81,6 +81,8 @@ func _track(n: Node) -> void:
 	if n is DirectionalLight3D:
 		_dir_lights[n.get_instance_id()] = true
 	elif n is OmniLight3D:
+		# Dropped once out of the tree (freed, or removed and kept alive);
+		# node_added tracks it again if it comes back.
 		_omni_lights[n.get_instance_id()] = true
 	elif n is WorldEnvironment:
 		_world_env = n
@@ -121,7 +123,7 @@ func _update_globals() -> void:
 	else:
 		for id in _dir_lights.keys():
 			var l := instance_from_id(id) as DirectionalLight3D
-			if l == null:
+			if l == null or not l.is_inside_tree():
 				_dir_lights.erase(id)
 			elif l.is_visible_in_tree() and l.light_energy > 0.0:
 				dirs.append([l.global_transform.basis.z.normalized(), l.light_color, l.light_energy])
@@ -180,7 +182,7 @@ func _update_globals() -> void:
 	var omnis: Array[OmniLight3D] = []
 	for id in _omni_lights.keys():
 		var l := instance_from_id(id) as OmniLight3D
-		if l == null:
+		if l == null or not l.is_inside_tree():
 			_omni_lights.erase(id)
 		elif l.is_visible_in_tree() and l.light_energy > 0.0 and _reaches_view(frustum, l.global_position, l.omni_range * point_range):
 			omnis.append(l)

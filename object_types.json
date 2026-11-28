@@ -73,10 +73,43 @@
   },
   {
     "id": 13,
-    "name": "Tree06",
-    "mesh": "res://assets/meshes/tree06.glb",
+    "name": "CoconutTree",
+    "mesh": "res://assets/meshes/CoconutTree.glb",
+    "collision_ratio": 0.21,
+    "height_ratio": 2.5,
+    "scale_ratio": 0.42
+  },
+  {
+    "id": 14,
+    "name": "CoconutBush",
+    "mesh": "res://assets/meshes/CoconutBush.glb",
+    "collision_ratio": 0.21,
+    "height_ratio": 2.5,
+    "scale_ratio": 0.42
+  },
+  {
+    "id": 15,
+    "name": "OakTree",
+    "mesh": "res://assets/meshes/OakTree.glb",
+    "collision_ratio": 0.21,
+    "height_ratio": 2.5,
+    "scale_ratio": 0.42
+  },
+  {
+    "id": 16,
+    "name": "WillowTree",
+    "mesh": "res://assets/meshes/WillowTree.glb",
+    "collision_ratio": 0.21,
+    "height_ratio": 2.5,
+    "scale_ratio": 0.42
+  },
+  {
+    "id": 17,
+    "name": "WillowTreeTrunk",
+    "mesh": "res://assets/meshes/WillowTreeTrunk.glb",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.42
   }
+
 ]

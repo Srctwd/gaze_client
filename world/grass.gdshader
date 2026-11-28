@@ -24,9 +24,9 @@ uniform float blade_width = 0.85;
 uniform float taper_power = 0.7;
 
 uniform vec2  wind_dir      = vec2(1.0, 0.35);
-uniform float wind_strength = 0.30;   // sway, × blade height
-uniform float wind_speed    = 1.6;
-uniform float gust_strength = 0.55;
+uniform float wind_strength = 0.12;   // sway, × blade height
+uniform float wind_speed    = 1.2;
+uniform float gust_strength = 0.22;
 uniform float gust_speed    = 0.06;   // gust field scroll, UV per second
 
 uniform vec3  push_pos = vec3(0.0, -10000.0, 0.0);
@@ -65,7 +65,7 @@ void vertex() {
 	gust = smoothstep(0.35, 0.85, gust);
 	float sway = sin(TIME * wind_speed + dot(tuft.xz, wd) * 0.45 + phase) * 0.5 + 0.35;
 	vec2 off = wd * (sway * wind_strength + gust * gust_strength);
-	off += vec2(sin(TIME * 2.3 + phase * 3.0), cos(TIME * 1.9 + phase * 2.0)) * 0.04;   // flutter
+	off += vec2(sin(TIME * 2.3 + phase * 3.0), cos(TIME * 1.9 + phase * 2.0)) * 0.025;   // flutter
 
 	// The player parts the grass.
 	vec2  dv = tuft.xz - push_pos.xz;
@@ -111,9 +111,10 @@ void fragment() {
 	// doesn't sparkle.
 	float t   = smoothstep(tip_start, 1.0, v_h) * tip_amount * v_grow;
 	vec3 base = mix(v_ground, tip, t);
-	// A touch of the blade texture's streaks.
+	// A touch of the blade texture's streaks — only where the texture has
+	// blade: its transparent margins (the root end, UV.y ≈ 1) are black.
 	float lum = dot(ps2_to_gamma(bt.rgb), vec3(0.299, 0.587, 0.114));
-	base *= mix(1.0, lum / 0.45, 0.25);
+	base *= mix(1.0, lum / 0.45, 0.25 * bt.a);
 	base *= mix(root_ao, 1.0, smoothstep(0.0, 0.35, v_h));
 	base = mix(base, gust_color, v_gust * t * 0.30);
 	base = clamp(base, 0.0, 1.0);

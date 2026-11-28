@@ -5,7 +5,8 @@ var _mana_bar: ProgressBar
 var _underwater: ColorRect
 var _crosshair: Control
 var _auto_label: Label
-var _notices: Control  # screen notifications (skill level-ups), each at a random spot
+var _notices: Control  # screen notifications (skill, talent and character level-ups), each at a random spot
+var _talents := TalentTree.new()  # names for talent level-up notices
 var _bars_visible: bool = false
 
 
@@ -43,6 +44,9 @@ func _ready() -> void:
 	_notices.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_notices)
 	Network.skill_up.connect(_on_skill_up)
+	Network.talent_up.connect(_on_talent_up)
+	Network.level_up.connect(_on_level_up)
+	_talents.load()
 
 	_crosshair = _make_crosshair()
 	_crosshair.visible = false
@@ -92,6 +96,18 @@ func _on_skill_up(skill: int, level: int) -> void:
 	if skill < 0 or skill >= Protocol.SKILL_NAMES.size():
 		return
 	_show_notice("Your %s increased to %d." % [Protocol.SKILL_NAMES[skill], level])
+
+func _on_talent_up(node_id: int, _level: int) -> void:
+	var t = _talents.by_id.get(node_id)
+	if t == null:
+		return
+	_show_notice("Your [%s] talent has increased." % t.name)
+
+# LevelUp goes to everyone; only the one who leveled sees it.
+func _on_level_up(net_id: int, new_level: int) -> void:
+	if net_id != GameState.player_net_id:
+		return
+	_show_notice("You advanced to level %d" % new_level)
 
 func _show_notice(text: String) -> void:
 	var label := Label.new()

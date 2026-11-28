@@ -1,8 +1,9 @@
 class_name WorldData
 extends RefCounted
 
-const MAGIC    := 0x47574C39  # "GWL9" — GWL8 plus a pillar section (header gains pillar_offset)
-const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; no pillars
+const MAGIC    := 0x47574C41  # "GWLA" (v10) — GWL8 layout, each static object gains a u8 terrain layer
+const MAGIC_V9 := 0x47574C39  # "GWL9" — still loads; its pillar section is ignored, objects on layer 0
+const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; objects on layer 0
 const MAGIC_V7 := 0x47574C37  # "GWL7" — still loads; its biome material/spawner fields are skipped
 const RampMesh      = preload("res://world/ramp_mesh.gd")
 const WorldShaders  = preload("res://world/world_shaders.gd")
@@ -12,7 +13,6 @@ const Grass         = preload("res://world/grass.gd")
 # Preloaded so the exporter includes them (paths come from world.bin at runtime)
 const _PRELOAD_FERN01   = preload("res://assets/meshes/fern01.glb")
 const _PRELOAD_FERN02   = preload("res://assets/meshes/fern02.glb")
-const _PRELOAD_GRASS_BUSH_SMALL = preload("res://assets/meshes/stylized_grass_bush_small.glb")
 
 var chunk_cells : int
 var chunks_x    : int
@@ -23,8 +23,7 @@ var origin_cz   : int = 0
 var world_ox    : float = 0.0
 var world_oz    : float = 0.0
 var _chunks     : Array = []
-var _static_objects : Array = []
-var _pillars        : Array = []  # upright cylinders: {type, x, z, radius, height, y_offset} (base = terrain under the centre + y_offset)
+var _static_objects : Array = []  # {type, x, z, radius, height, layer} — layer: sheet the base stands on (0 h1, 1 h2, 2 h3)
 var _static_boxes   : Array = []  # OBB walls: {type, x, z, half_x, half_z, rot_y, height, y_offset, low_height, openings} (low_height >= 0: a ramp, see ramp_mesh.gd)
 var _water_rects    : Array = []
 var _biomes         : Array = []  # [{id, name, props[], prop_weights[]}] — prop scatter only
@@ -77,9 +76,6 @@ var _wall_props       : Dictionary = {}
 # An id in neither falls back to _FALLBACK_PATH instead of the wrong mesh/scale.
 const _OBJECT_TYPES_PATH := "res://object_types.json"
 var _static_type_defs : Dictionary = {}
-# Pillars: type is a wall type id (drawn in its _wall_mats material), with
-# PILLAR_SIDES sides — the world editor matches it.
-const PILLAR_SIDES := 12
 
 
 func load(path: String) -> bool:
@@ -90,8 +86,8 @@ func load(path: String) -> bool:
 
 	var magic := f.get_32()
 	var legacy_biomes := magic == MAGIC_V7  # GWL7 biome records carry material + spawner fields
-	if magic != MAGIC and magic != MAGIC_V8 and magic != MAGIC_V7:
-		push_error("WorldData: unsupported world format in " + path + " — only GWL7/GWL8/GWL9 are supported")
+	if magic != MAGIC and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
+		push_error("WorldData: unsupported world format in " + path + " — only GWL7/GWL8/GWL9/GWLA are supported")
 		f.close()
 		return false
 	chunk_cells       = f.get_32()
@@ -102,7 +98,8 @@ func load(path: String) -> bool:
 	var raw_ocz       := f.get_32()
 	var static_offset := f.get_32()
 	var box_offset    := f.get_32()
-	var pillar_offset := f.get_32() if magic == MAGIC else 0
+	if magic == MAGIC_V9: f.get_32()  # pillar_offset — pillars are gone
+	var object_layers := magic == MAGIC
 	origin_cx = raw_ocx if raw_ocx < 0x80000000 else int(raw_ocx) - 0x100000000
 	origin_cz = raw_ocz if raw_ocz < 0x80000000 else int(raw_ocz) - 0x100000000
 	world_ox = origin_cx * chunk_cells * cell_size
@@ -157,7 +154,8 @@ func load(path: String) -> bool:
 		var oz_    := f.get_float()
 		var radius := f.get_float()
 		var height := f.get_float()
-		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height })
+		var layer  := f.get_8() if object_layers else 0
+		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height, "layer": layer if layer <= 2 else 0 })
 
 	# Each of the sections below is optional/trailing. A plain eof_reached()
 	# check isn't enough on its own, since the file doesn't end after the last
@@ -257,14 +255,6 @@ func load(path: String) -> bool:
 			_static_boxes.append({ "type": btype, "x": bx, "z": bz,
 				"half_x": bhalf_x, "half_z": bhalf_z, "rot_y": brot_y, "height": bheight,
 				"y_offset": byoffset, "low_height": blow, "openings": openings })
-
-	# Pillar section (GWL9) — also located by an explicit offset.
-	_pillars.clear()
-	if pillar_offset > 0:
-		f.seek(pillar_offset)
-		for _i in range(f.get_32()):
-			_pillars.append({ "type": f.get_8(), "x": f.get_float(), "z": f.get_float(),
-				"radius": f.get_float(), "height": f.get_float(), "y_offset": f.get_float() })
 
 	f.close()
 
@@ -476,7 +466,7 @@ func build_chunk_arrays(i: int) -> Dictionary:
 		out["h1_heightmap"] = hm
 	out["grass"] = Grass.build_chunk(at.origin, chunk_cells, cell_size, h1,
 		chunk.get("cells", PackedByteArray()), _grass_cell, _grass_tile, _grass_tinted,
-		_static_boxes, _pillars, _water_rects, _get_height_at,
+		_static_boxes, _water_rects, _get_height_at,
 		hash(Vector2i(i % chunks_x + origin_cx, int(i / chunks_x) + origin_cz)) ^ 0x6a55)
 	return out
 
@@ -527,7 +517,7 @@ func make_chunk_node(i: int, arrays: Dictionary) -> Node3D:
 
 func spawn_static(parent: Node3D) -> void:
 	for obj in _static_objects:
-		var wy   := _rest_height(obj.x, obj.z)
+		var wy   := _rest_height(obj.x, obj.z, obj.get("layer", 0) as int)
 		var id   := obj.type as int
 		var node := _instantiate_static_type(id)
 		var scale_ratio := 1.0
@@ -545,7 +535,6 @@ func spawn_static(parent: Node3D) -> void:
 		parent.add_child(_with_cylinder_collision(node, (obj.radius as float) * collision_ratio, obj.height as float))
 
 	_spawn_walls(parent)
-	_spawn_pillars(parent)
 
 	var water_mat := WorldShaders.water_mat()
 	for wr in _water_rects:
@@ -662,7 +651,21 @@ func _stitch_all_borders(layer: String) -> void:
 				bh[vx] = th[chunk_cells * stride + vx]
 
 
+# Floor of sheet `layer` (0 h1, 1 h2, 2 h3) at (wx, wz), falling through a
+# hole in it to the first sheet under it — the server's World::object_base.
+func _sheet_floor_at(wx: float, wz: float, layer: int) -> float:
+	for n in range(clampi(layer, 0, 2), 3):
+		var h := _sheet_height_at(wx, wz, ["h1", "h2", "h3"][n])
+		if not is_nan(h): return h
+	return 0.0
+
+
 func _get_height_at(wx: float, wz: float) -> float:
+	return _sheet_height_at(wx, wz, "h1")
+
+
+# NAN on a sheet the chunk doesn't have (h2/h3 outside caves) or over a hole.
+func _sheet_height_at(wx: float, wz: float, sheet: String) -> float:
 	var lx := wx - world_ox
 	var lz := wz - world_oz
 	var cx := int(lx / (chunk_cells * cell_size))
@@ -678,12 +681,13 @@ func _get_height_at(wx: float, wz: float) -> float:
 	gx = clampi(gx, 0, chunk_cells - 1)
 	gz = clampi(gz, 0, chunk_cells - 1)
 	var stride := chunk_cells + 1
-	var h1 : Array = (_chunks[cz * chunks_x + cx] as Dictionary)["h1"]
+	var h : Array = (_chunks[cz * chunks_x + cx] as Dictionary)[sheet]
+	if h.is_empty(): return NAN
 	var tl  := gz * stride + gx
-	var h00 := h1[tl]           as float
-	var h10 := h1[tl + 1]       as float
-	var h01 := h1[tl + stride]  as float
-	var h11 := h1[tl + stride + 1] as float
+	var h00 := h[tl]           as float
+	var h10 := h[tl + 1]       as float
+	var h01 := h[tl + stride]  as float
+	var h11 := h[tl + stride + 1] as float
 	var rx  := fmod(local_x, cell_size) / cell_size
 	var rz  := fmod(local_z, cell_size) / cell_size
 	if rx + rz <= 1.0:
@@ -811,35 +815,6 @@ func _with_heightmap_collision(mesh_instance: MeshInstance3D, heights: PackedFlo
 # how the server represents them (StaticCollider: a plain radius+height
 # cylinder) — rather than deriving an exact trimesh, since `node` here is an
 # arbitrary imported prop scene, not a single mesh we control.
-# Pillars: a cylinder mesh in its wall type's material (world-space triplanar,
-# so no UVs needed) plus the same cylinder collider static objects get. The
-# base sits on the terrain under the centre + y_offset, like the server's
-# top_y = terrain + y_offset + height.
-func _spawn_pillars(parent: Node3D) -> void:
-	for p in _pillars:
-		var wy := _get_height_at(p.x as float, p.z as float)
-		if is_nan(wy): wy = 0.0
-		var radius := p.radius as float
-		var height := p.height as float
-		var cyl := CylinderMesh.new()
-		cyl.top_radius      = radius
-		cyl.bottom_radius   = radius
-		cyl.height          = height
-		cyl.radial_segments = PILLAR_SIDES
-		cyl.rings           = 1
-		cyl.surface_set_material(0, _wall_mats.get(p.type as int, _wall_mat_default))
-		var base := Vector3(p.x as float, wy + (p.y_offset as float), p.z as float)
-		# CylinderMesh is centred on its origin: lift it to span [base, base + height].
-		var lift := Vector3(0.0, height * 0.5, 0.0)
-		var mi := MeshInstance3D.new()
-		mi.position = lift
-		mi.mesh     = _ps2_world_mesh(cyl, Transform3D(Basis.IDENTITY, base + lift))
-		var holder := Node3D.new()
-		holder.position = base
-		holder.add_child(mi)
-		parent.add_child(_with_cylinder_collision(holder, radius, height))
-
-
 func _with_cylinder_collision(node: Node3D, radius: float, height: float) -> Node3D:
 	if radius <= 0.0:
 		return node
@@ -1098,9 +1073,8 @@ static func _node_aabb(node: Node, xform: Transform3D) -> AABB:
 # objects carry no y. Higher tops (roofs, upper floors) don't count.
 const _REST_REACH := 1.5
 
-func _rest_height(x: float, z: float) -> float:
-	var y := _get_height_at(x, z)
-	if is_nan(y): y = 0.0
+func _rest_height(x: float, z: float, layer: int = 0) -> float:
+	var y := _sheet_floor_at(x, z, layer)
 	var reach := y + _REST_REACH
 	for wb in _static_boxes:
 		var local := Vector2(x - (wb.x as float), z - (wb.z as float)).rotated(wb.rot_y as float)

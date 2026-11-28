@@ -1,0 +1,56 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://dvj540hq2h51o" path="res://assets/meshes/ElfMale.glb" id="1_human"]
+
+[node name="ElfMale" instance=ExtResource("1_human")]
+
+[node name="RightHand" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Hand.R"
+
+[node name="HandGrip" type="Marker3D" parent="Armature/Skeleton3D/RightHand"]
+
+[node name="LeftHand" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Hand.L"
+
+[node name="OffHandGrip" type="Marker3D" parent="Armature/Skeleton3D/LeftHand"]
+
+[node name="HeadBone" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Head"
+
+[node name="Head" type="Marker3D" parent="Armature/Skeleton3D/HeadBone"]
+
+[node name="ChestBone" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Chest"
+
+[node name="Back" type="Marker3D" parent="Armature/Skeleton3D/ChestBone"]
+
+[node name="HitPoint" type="Marker3D" parent="Armature/Skeleton3D/ChestBone"]
+
+[node name="HipBone" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Hip.L"
+
+[node name="Hip" type="Marker3D" parent="Armature/Skeleton3D/HipBone"]
+
+[node name="FirstPersonHandGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 1.35, 0.45)
+
+[node name="FirstPersonOffHandGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 1.35, 0.45)
+
+[node name="Base_001" parent="Armature/Skeleton3D"]
+metadata/body_part = &"torso"
+
+[node name="Base_009" parent="Armature/Skeleton3D"]
+metadata/body_part = &"head"
+
+[node name="Base_005" parent="Armature/Skeleton3D"]
+metadata/body_part = &"arm_l"
+
+[node name="Base_008" parent="Armature/Skeleton3D"]
+metadata/body_part = &"arm_r"
+
+[node name="Base_006" parent="Armature/Skeleton3D"]
+metadata/body_part = &"leg_l"
+
+[node name="Base_007" parent="Armature/Skeleton3D"]
+metadata/body_part = &"leg_r"

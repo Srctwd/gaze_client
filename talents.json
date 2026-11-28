@@ -17,12 +17,30 @@
     "id": 0,
     "key": "ArcaneKnowledge",
     "name": "Arcane Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "magic_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "magic_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "arcane"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -42,12 +60,30 @@
     "id": 1,
     "key": "FireKnowledge",
     "name": "Fire Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "fire_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "fire_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "fire"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -67,12 +103,30 @@
     "id": 2,
     "key": "WaterKnowledge",
     "name": "Water Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "water_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "water_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "water"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -87,12 +141,25 @@
     "id": 3,
     "key": "Flames",
     "name": "Flames",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "fire_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "FireKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "fire"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -112,11 +179,29 @@
     "id": 6,
     "key": "BasicTraining",
     "name": "Basic Training",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "physical_damage",
+        "value": 0.4
+      },
+      {
+        "op": "increased",
+        "stat": "physical_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "fighting"
+    },
     "tags": [
       "weapon"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -131,13 +216,26 @@
     "id": 7,
     "key": "DistanceTraining",
     "name": "Distance Training",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "distance_range",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 3,
+      "name": "shooting"
+    },
     "tags": [
       "weapon",
       "bow",
       "distance"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -157,11 +255,29 @@
     "id": 12,
     "key": "WeaponMastery",
     "name": "Weapon Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "physical_damage",
+        "value": 1.0
+      },
+      {
+        "op": "increased",
+        "stat": "physical_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -176,12 +292,25 @@
     "id": 13,
     "key": "PowerShots",
     "name": "Power Shots",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "distance_damage",
+        "value": 0.6
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "DistanceTraining",
+    "skill": {
+      "min": 5,
+      "name": "shooting"
+    },
     "tags": [
       "weapon",
       "bow"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -196,16 +325,29 @@
     "id": 14,
     "key": "GrandMastery",
     "name": "Grand Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "physical_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "WeaponMastery"
       ]
     },
+    "skill": {
+      "min": 10,
+      "name": "fighting"
+    },
     "tags": [
       "weapon",
       "arcane"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -232,6 +374,25 @@
     "id": 15,
     "key": "ElementalMastery",
     "name": "Elemental Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "fire_damage",
+        "value": 1
+      },
+      {
+        "op": "increased",
+        "stat": "water_damage",
+        "value": 1
+      },
+      {
+        "op": "increased",
+        "stat": "lightning_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "or": [
         {
@@ -254,11 +415,15 @@
         }
       ]
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "arcane"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -278,13 +443,31 @@
     "id": 16,
     "key": "VoidKnowledge",
     "name": "Void Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "void_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "void_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "void",
       "shadow"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -299,11 +482,12 @@
     "id": 24,
     "key": "LightFeet",
     "name": "Light Feet",
+    "per_level": [],
     "requires": null,
     "tags": [
       "thief"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -320,6 +504,15 @@
     "id": 31,
     "key": "TitansGrip",
     "name": "Titan's Grip",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "physical_damage",
+        "value": 1.0
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "WeaponMastery",
@@ -331,10 +524,14 @@
         }
       ]
     },
+    "skill": {
+      "min": 15,
+      "name": "fighting"
+    },
     "tags": [
       "weapon"
     ],
-    "tier": 7,
+    "tier": 8,
     "x": 0.606481481248651,
     "y": 0.0
   },
@@ -358,13 +555,31 @@
     "id": 34,
     "key": "ShieldTraining",
     "name": "Shield Training",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "armor",
+        "value": 0.4
+      },
+      {
+        "op": "+",
+        "stat": "block",
+        "value": 0.01
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 3,
+      "name": "fighting"
+    },
     "tags": [
       "weapon",
       "shield",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -384,12 +599,30 @@
     "id": 35,
     "key": "LightningKnowledge",
     "name": "Lightning Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "lightning_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "lightning_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "lightning",
       "magic"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [],
@@ -400,13 +633,19 @@
     "id": 36,
     "key": "ArcaneArrow",
     "name": "Arcane Arrow",
+    "per_level": [],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 3,
+      "name": "shooting"
+    },
     "tags": [
       "weapon",
       "bow",
       "arcane"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -421,12 +660,25 @@
     "id": 37,
     "key": "Waters",
     "name": "Waters",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "water_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "WaterKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "water"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -441,19 +693,32 @@
     "id": 38,
     "key": "Voids",
     "name": "Voids",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "void_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "VoidKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "void"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
       {
         "op": "increased",
         "stat": "attack_speed",
-        "value": 2
+        "value": 200
       }
     ],
     "description": "2% increased attack speed.",
@@ -461,11 +726,24 @@
     "id": 39,
     "key": "FasterAttacks",
     "name": "Faster Attacks",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "attack_speed",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 3,
+      "name": "fighting"
+    },
     "tags": [
       "weapon"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -485,12 +763,30 @@
     "id": 40,
     "key": "WindKnowledge",
     "name": "Wind Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "wind_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "wind_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "wind"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -510,11 +806,29 @@
     "id": 41,
     "key": "PoisonKnowledge",
     "name": "Poison Knowledge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "poison_damage",
+        "value": 1
+      },
+      {
+        "op": "+",
+        "stat": "poison_resistance",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": null,
+    "skill": {
+      "min": 1,
+      "name": "casting"
+    },
     "tags": [
       "poison"
     ],
-    "tier": 0
+    "tier": 1
   },
   {
     "bonus": [
@@ -529,12 +843,25 @@
     "id": 42,
     "key": "FireWard",
     "name": "Fire Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "fire_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "FireKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "fire",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -549,17 +876,30 @@
     "id": 43,
     "key": "BurningBlade",
     "name": "Burning Blade",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "fire_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "FireKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "fire",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -574,17 +914,30 @@
     "id": 44,
     "key": "FireMastery",
     "name": "Fire Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "fire_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "fire",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "fire"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -599,12 +952,25 @@
     "id": 45,
     "key": "WaterWard",
     "name": "Water Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "water_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "WaterKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "water",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -619,17 +985,30 @@
     "id": 46,
     "key": "TidalEdge",
     "name": "Tidal Edge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "water_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "WaterKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "water",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -644,17 +1023,30 @@
     "id": 47,
     "key": "WaterMastery",
     "name": "Water Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "water_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "water",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "water"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -669,12 +1061,25 @@
     "id": 48,
     "key": "Gusts",
     "name": "Gusts",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "wind_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "WindKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "wind"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -689,12 +1094,25 @@
     "id": 49,
     "key": "WindWard",
     "name": "Wind Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "wind_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "WindKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "wind",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -709,17 +1127,30 @@
     "id": 50,
     "key": "GaleStrikes",
     "name": "Gale Strikes",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "wind_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "WindKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "wind",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -734,17 +1165,30 @@
     "id": 51,
     "key": "WindMastery",
     "name": "Wind Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "wind_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "wind",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "wind"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -759,12 +1203,25 @@
     "id": 52,
     "key": "Sparks",
     "name": "Sparks",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "lightning_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "LightningKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "lightning"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -779,12 +1236,25 @@
     "id": 53,
     "key": "LightningWard",
     "name": "Lightning Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "lightning_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "LightningKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "lightning",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -799,17 +1269,30 @@
     "id": 54,
     "key": "ChargedStrikes",
     "name": "Charged Strikes",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "lightning_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "LightningKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "lightning",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -824,17 +1307,30 @@
     "id": 55,
     "key": "LightningMastery",
     "name": "Lightning Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "lightning_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "lightning",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "lightning"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -849,11 +1345,24 @@
     "id": 56,
     "key": "Venoms",
     "name": "Venoms",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "poison_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "PoisonKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "poison"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -868,12 +1377,25 @@
     "id": 57,
     "key": "PoisonWard",
     "name": "Poison Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "poison_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "PoisonKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "poison",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -888,17 +1410,30 @@
     "id": 58,
     "key": "ToxicEdge",
     "name": "Toxic Edge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "poison_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "PoisonKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "poison",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -913,16 +1448,29 @@
     "id": 59,
     "key": "PoisonMastery",
     "name": "Poison Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "poison_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "poison",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "poison"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -937,12 +1485,25 @@
     "id": 60,
     "key": "VoidWard",
     "name": "Void Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "void_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "VoidKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "void",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -957,17 +1518,30 @@
     "id": 61,
     "key": "VoidEdge",
     "name": "Void Edge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "void_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "VoidKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "void",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -982,17 +1556,30 @@
     "id": 62,
     "key": "VoidMastery",
     "name": "Void Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "void_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "void",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "void"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -1007,12 +1594,25 @@
     "id": 63,
     "key": "Arcana",
     "name": "Arcana",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "magic_damage",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "ArcaneKnowledge",
+    "skill": {
+      "min": 5,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "arcane"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -1027,12 +1627,25 @@
     "id": 64,
     "key": "ArcaneWard",
     "name": "Arcane Ward",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "magic_resistance",
+        "value": 0.8
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "ArcaneKnowledge",
+    "skill": {
+      "min": 3,
+      "name": "casting"
+    },
     "tags": [
       "arcane",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -1047,17 +1660,30 @@
     "id": 65,
     "key": "ArcaneEdge",
     "name": "Arcane Edge",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "magic_damage",
+        "value": 0.4
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "ArcaneKnowledge",
         "BasicTraining"
       ]
     },
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "arcane",
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -1072,17 +1698,30 @@
     "id": 66,
     "key": "ArcaneMastery",
     "name": "Arcane Mastery",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "magic_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "sum": {
         "group": "arcane",
         "threshold": 3
       }
     },
+    "skill": {
+      "min": 10,
+      "name": "casting"
+    },
     "tags": [
       "magic",
       "arcane"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [
@@ -1097,12 +1736,25 @@
     "id": 67,
     "key": "Toughness",
     "name": "Toughness",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "armor",
+        "value": 0.6
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 3,
+      "name": "fighting"
+    },
     "tags": [
       "weapon",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -1122,11 +1774,29 @@
     "id": 68,
     "key": "IronSkin",
     "name": "Iron Skin",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "armor",
+        "value": 2
+      },
+      {
+        "op": "+",
+        "stat": "def",
+        "value": 0.2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "Toughness",
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "defense"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -1146,12 +1816,30 @@
     "id": 69,
     "key": "Footwork",
     "name": "Footwork",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "evasion",
+        "value": 0.6
+      },
+      {
+        "op": "+",
+        "stat": "evade_chance",
+        "value": 0.006
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "BasicTraining",
+    "skill": {
+      "min": 3,
+      "name": "fighting"
+    },
     "tags": [
       "weapon",
       "defense"
     ],
-    "tier": 1
+    "tier": 2
   },
   {
     "bonus": [
@@ -1166,11 +1854,24 @@
     "id": 70,
     "key": "Swiftness",
     "name": "Swiftness",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "attack_speed",
+        "value": 1
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "FasterAttacks",
+    "skill": {
+      "min": 5,
+      "name": "fighting"
+    },
     "tags": [
       "weapon"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -1185,12 +1886,25 @@
     "id": 71,
     "key": "Sharpshooter",
     "name": "Sharpshooter",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "increased",
+        "stat": "distance_damage",
+        "value": 2
+      }
+    ],
+    "rank_ratio": 2,
     "requires": "DistanceTraining",
+    "skill": {
+      "min": 5,
+      "name": "shooting"
+    },
     "tags": [
       "weapon",
       "distance"
     ],
-    "tier": 2
+    "tier": 3
   },
   {
     "bonus": [
@@ -1205,17 +1919,30 @@
     "id": 72,
     "key": "LongShot",
     "name": "Long Shot",
+    "per_level": [],
+    "per_point": [
+      {
+        "op": "+",
+        "stat": "distance_range",
+        "value": 0.6
+      }
+    ],
+    "rank_ratio": 2,
     "requires": {
       "and": [
         "PowerShots",
         "Sharpshooter"
       ]
     },
+    "skill": {
+      "min": 10,
+      "name": "shooting"
+    },
     "tags": [
       "weapon",
       "distance"
     ],
-    "tier": 3
+    "tier": 4
   },
   {
     "bonus": [],
@@ -1229,10 +1956,11 @@
     "params": {
       "climb_ratio": 0.7
     },
+    "per_level": [],
     "requires": "LightFeet",
     "tags": [
       "thief"
     ],
-    "tier": 1
+    "tier": 2
   }
 ]

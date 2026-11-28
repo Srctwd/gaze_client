@@ -1,10 +1,10 @@
 extends Control
 ## New-character screen: name, race (with its stats and a turning preview of
-## the body), skin colour, and the starting talent through talent_tree_ui's
+## the body), sex, skin colour, and the starting talent through talent_tree_ui's
 ## selection mode. Owns no networking — character_ui.gd sends create_requested on to
 ## the server and hands the CreateCharacterResponse code back to show_result.
 
-signal create_requested(char_name: String, race: int, talent: int, skin_color: int)
+signal create_requested(char_name: String, race: int, sex: int, talent: int, skin_color: int)
 signal cancelled
 signal created
 
@@ -25,6 +25,7 @@ var talent_tree_ui: Node = null:   # set through character_ui.gd (main.gd's wiri
 
 var _existing_names: Array = []
 var _race := 0
+var _sex := Races.MALE
 var _talent := -1
 var _skin := Color.WHITE
 var _talents := TalentTree.new()   # names for the chosen-talent row
@@ -33,6 +34,7 @@ var _picking_talent := false   # talent_tree_ui's signals are ours only while th
 var _root: Control
 var _name_field: LineEdit
 var _race_buttons: Array[Button] = []
+var _sex_buttons: Array[Button] = []
 var _race_title: Label
 var _race_blurb: Label
 var _race_stats: GridContainer
@@ -102,6 +104,20 @@ func _make_form() -> Control:
 		grid.add_child(b)
 		_race_buttons.append(b)
 	box.add_child(grid)
+
+	box.add_child(_heading("Sex"))
+	var sex_row := HBoxContainer.new()
+	var sex_group := ButtonGroup.new()
+	for s in Races.SEX_NAMES.size():
+		var b := Button.new()
+		b.text = Races.SEX_NAMES[s]
+		b.toggle_mode = true
+		b.button_group = sex_group
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_select_sex.bind(s))
+		sex_row.add_child(b)
+		_sex_buttons.append(b)
+	box.add_child(sex_row)
 
 	var info := PanelContainer.new()
 	var info_box := VBoxContainer.new()
@@ -208,12 +224,12 @@ func _make_preview() -> Control:
 	return box
 
 
-# The race's body on the turntable, in the current skin, framed by its bounds:
-# centred, filling most of the view's height.
-func _show_preview_body(race: int) -> void:
+# The chosen race and sex's body on the turntable, in the current skin, framed
+# by its bounds: centred, filling most of the view's height.
+func _show_preview_body() -> void:
 	if _preview_body != null:
 		_preview_body.queue_free()
-	_preview_body = Races.model(race).instantiate() as Node3D
+	_preview_body = Races.model(_race, _sex).instantiate() as Node3D
 	_preview_pivot.add_child(_preview_body)
 	_preview_skin = SkinTint.new(_preview_body)
 	_preview_skin.set_color(_skin)
@@ -242,6 +258,8 @@ func open(existing_names: Array) -> void:
 	_name_field.text = ""
 	_error.text = ""
 	_set_busy(false)
+	_sex = Races.MALE
+	_sex_buttons[_sex].button_pressed = true
 	_select_race(0)
 	_set_talent(-1)
 	_skin_picker.color = Color.WHITE
@@ -271,11 +289,17 @@ func show_result(result: int) -> void:
 			_error.text = "Couldn't create the character. Try again."
 
 
+func _select_sex(s: int) -> void:
+	_sex = s
+	_sex_buttons[s].button_pressed = true
+	_show_preview_body()
+
+
 func _select_race(i: int) -> void:
 	_race = i
 	_race_buttons[i].button_pressed = true
 	var r: Dictionary = Races.ALL[i]
-	_show_preview_body(i)
+	_show_preview_body()
 	_race_title.text = r["name"]
 	_race_blurb.text = r["blurb"]
 	for c in _race_stats.get_children():
@@ -317,7 +341,7 @@ func _on_create_pressed() -> void:
 		_error.text = "Choose a starting talent."
 		return
 	_set_busy(true)
-	create_requested.emit(char_name, _race, _talent, _skin.to_rgba32())
+	create_requested.emit(char_name, _race, _sex, _talent, _skin.to_rgba32())
 
 
 func _on_choose_talent_pressed() -> void:
@@ -368,7 +392,7 @@ func _set_busy(busy: bool) -> void:
 	_create_btn.disabled = busy
 	_back_btn.disabled = busy
 	_name_field.editable = not busy
-	for b in _race_buttons:
+	for b in _race_buttons + _sex_buttons:
 		b.disabled = busy
 	_skin_picker.disabled = busy
 	_talent_btn.disabled = busy

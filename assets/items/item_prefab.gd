@@ -11,29 +11,25 @@ class_name ItemPrefab
 ## Same list as Projectile.hit_sound.
 @export_enum("default", "blunt", "slash", "pierce", "rock", "fire", "magic") var hit_sound: String = "default"
 
-## Returns the HandGrip (or, for headgear, HeadGrip; for body armor, ChestGrip)
-## marker's frame relative to wherever this node itself ends up parented
-## (this node's own baked transform composed with the marker's local one),
-## position and rotation only — the item's baked scale stays its own. The
-## caller parents this node under grip.affine_inverse(), which puts the marker
-## on the anchor, axes on the anchor's axes: turning the marker turns how the
-## item is held, without ever touching this node's own transform, which would
-## destroy the model's baked scale/rotation.
-func get_grip_transform() -> Transform3D:
-	var marker := get_node_or_null(^"HandGrip") as Node3D
-	if marker == null:
-		marker = get_node_or_null(^"HeadGrip") as Node3D
-	if marker == null:
-		marker = get_node_or_null(^"ChestGrip") as Node3D
-	return _frame(marker) if marker else Transform3D.IDENTITY
+## The body's own meshes this item replaces while worn: the race model's
+## meshes whose `body_part` metadata is listed (e.g. [&"torso"] on a tunic
+## cut for that body, carrying the skin that still shows as `Skin`
+## surfaces), so the body never pokes through it.
+@export var covers: Array[StringName] = []
 
-## Same as get_grip_transform, for the first-person copy (viewmodel.gd): the
-## FirstPersonGrip marker, so an item can sit differently in the first-person
-## hand than on a body. Falls back to the regular grip.
-func get_first_person_grip_transform() -> Transform3D:
-	var marker := get_node_or_null(^"FirstPersonGrip") as Node3D
-	return _frame(marker) if marker else get_grip_transform()
-
-func _frame(marker: Node3D) -> Transform3D:
-	var xform := transform * marker.transform
-	return Transform3D(xform.basis.orthonormalized(), xform.origin)
+## The frame of the first of `names` this prefab has as a child marker
+## (e.g. [&"HeadGrip", &"HandGrip"]), relative to wherever this node itself
+## ends up parented (this node's own baked transform composed with the
+## marker's local one), position and rotation only — the item's baked scale
+## stays its own. Identity if it has none of them. ItemPlacement parents this
+## node under grip.affine_inverse(), which puts the marker on the socket, axes
+## on the socket's axes: turning the marker turns how the item is held or
+## worn, without ever touching this node's own transform, which would destroy
+## the model's baked scale/rotation.
+func get_grip(names: Array[StringName]) -> Transform3D:
+	for n in names:
+		var marker := get_node_or_null(NodePath(n)) as Node3D
+		if marker != null:
+			var xform := transform * marker.transform
+			return Transform3D(xform.basis.orthonormalized(), xform.origin)
+	return Transform3D.IDENTITY

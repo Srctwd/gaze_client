@@ -6,6 +6,8 @@ extends "res://world_editor/tools/place_tool.gd"
 
 var _ghost: Node3D  # this tool's own placement preview
 
+const LAYER_NAMES := ["surface", "cave ceiling", "cave floor"]  # a static object's layer
+
 var _water_drag_start:  Vector3 = Vector3.ZERO
 var _water_dragging:    bool    = false
 var _water_y_offset:    float   = 0.0
@@ -40,9 +42,11 @@ func _place_object() -> void:
 		return
 	var def := ed._object_type_defs[ed._place_type] as Dictionary
 	var height := ed._obj_radius * (def.get("height_ratio", 1.5) as float)
-	ed._wd.add_static_object(ed._place_type, hit.x, hit.z, ed._obj_radius, height)
+	# The sheet the ray hit — surface, top of a cave ceiling or cave floor.
+	var layer := ed._wd.sheet_at(hit.x, hit.y, hit.z)
+	ed._wd.add_static_object(ed._place_type, hit.x, hit.z, ed._obj_radius, height, layer)
 	ed._rebuild_objects()
-	ed._set_status("Placed %s at (%.0f, %.0f)" % [def.get("name", "?"), hit.x, hit.z])
+	ed._set_status("Placed %s at (%.0f, %.0f) on %s" % [def.get("name", "?"), hit.x, hit.z, LAYER_NAMES[layer]])
 
 func _update_chunk_ghost(hit: Vector3) -> void:
 	var chunk_size := ed._wd.chunk_cells * ed._wd.cell_size
@@ -204,7 +208,7 @@ func on_delete(_event: InputEventKey, hit: Vector3) -> void:
 		if ed._wd.remove_nearest_water_rect(hit.x, hit.z, 100.0):
 			ed._rebuild_water()
 			ed._set_status("Water rect removed")
-	elif ed._wd.remove_nearest_object(hit.x, hit.z, 20.0):
+	elif ed._wd.remove_nearest_object(hit.x, hit.y, hit.z, 20.0):
 		ed._rebuild_objects()
 		ed._set_status("Object removed")
 
@@ -261,7 +265,7 @@ func _update_object_ghost(hit: Vector3) -> void:
 				mi.material_overlay = ed._make_ghost_mat()
 		_ghost = node
 		add_child(_ghost)
-	var wy := ed._wd._get_height_at(hit.x, hit.z)
+	var wy := ed._wd.sheet_floor_at(hit.x, hit.z, ed._wd.sheet_at(hit.x, hit.y, hit.z))
 	var def := ed._object_type_defs[ed._place_type] as Dictionary
 	var scale_ratio     := def.get("scale_ratio", 1.0) as float
 	var collision_ratio := def.get("collision_ratio", 1.0) as float

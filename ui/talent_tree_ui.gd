@@ -63,7 +63,11 @@ var _pos_override: Dictionary = {}  # node_id -> Vector2 canvas top-left, set wh
 var _needs_fit: bool = false    # _fit_view() pending until _tree_area has a real size
 
 var _points_available: int = 0
-var _learned: Dictionary = {}  # node_id -> true
+var _skill_points: Array = []  # unspent skill points per skill, Protocol.SKILL_NAMES order
+var _skill_levels: Array = []  # each skill's level, Protocol.SKILL_NAMES order
+var _learned: Dictionary = {}  # node_id -> skill points spent in it
+var _levels: Dictionary = {}  # node_id -> level of a learned talent
+var _unlocked: Dictionary = {}  # node_id -> true: known "unlock" talents
 var _close_btn: Button
 
 # Talent detail screen — opened by clicking any talent: its description, what
@@ -523,16 +527,20 @@ func expect_open() -> void:
 # creation request instead of a separate post-creation learn-talent step.
 # No character/session exists yet, so this never touches Network.
 #
-# Only the first tier is offered — talents.json's tier field is 0-indexed, so
-# that's tier == 0 (a few tier-1 entries, e.g. "Lightning Knowledge", also
+# Only the first tier is offered — talents.json's tiers start at 1, so
+# that's tier == 1 (a few tier-2 entries, e.g. "Lightning Knowledge", also
 # happen to have no prereq, so filtering on empty `_learned`/requirement_met
 # alone would leak them in too; tier is the only reliable filter here).
-const _STARTING_TIER := 0
+const _STARTING_TIER := 1
 
 func start_selection() -> void:
 	_selection_mode = true
 	_points_available = 1
+	_skill_points.clear()
+	_skill_levels.clear()
 	_learned.clear()
+	_levels.clear()
+	_unlocked.clear()
 	_close_btn.text = "Back"
 	_title_label.text = _TITLE_SELECTION
 	visible = true
@@ -566,11 +574,15 @@ func _show_all_tiers() -> void:
 	_layout()
 
 
-func _on_talent_synced(points_available: int, learned: Array) -> void:
+func _on_talent_synced(points_available: int, skill_points: Array, skill_levels: Array, learned: Dictionary, levels: Dictionary, unlocked: Array) -> void:
 	_points_available = points_available
-	_learned.clear()
-	for id in learned:
-		_learned[id] = true
+	_skill_points = skill_points
+	_skill_levels = skill_levels
+	_learned = learned
+	_levels = levels
+	_unlocked.clear()
+	for id in unlocked:
+		_unlocked[id] = true
 
 	_refresh()
 
@@ -589,17 +601,56 @@ func _on_talent_synced(points_available: int, learned: Array) -> void:
 
 
 func _refresh() -> void:
-	_points_label.text = "Points available: %d" % _points_available
+	_points_label.text = _points_text()
 	_refresh_detail()
 	for t in _tree.talents:
 		var btn: TextureButton = _buttons[t.id]
 		var label: Label = _labels[t.id]
 		var learned: bool = _learned.has(t.id)
-		var available := _tree.requirement_met(t.prereq, _learned)
+		var known := _is_known(t)
+		var available := known and _tree.requirement_met(t.prereq, _learned)
 		var color := Color(0.6, 1.0, 0.6) if learned else (Color(1, 1, 1) if available else Color(0.5, 0.5, 0.5))
-		label.text = t.name + (" ✓" if learned else "")
+		var text: String = t.name
+		if learned:
+			text += " Lv %d" % _levels.get(t.id, 1)
+			if t.gate_skill >= 0 and _learned[t.id] > 0:
+				text += " +%d" % _learned[t.id]
+		elif not known:
+			text += " (locked)"
+		label.text = text
 		label.modulate = color
 		btn.modulate = color
+
+
+# "Talent points: 2", then each skill with unspent skill points.
+func _points_text() -> String:
+	var text := "Talent points: %d" % _points_available
+	var skills: Array = []
+	for i in _skill_points.size():
+		if _skill_points[i] > 0:
+			skills.append("%s %d" % [Protocol.SKILL_NAMES[i], _skill_points[i]])
+	if not skills.is_empty():
+		text += "    Skill points: " + ", ".join(skills)
+	return text
+
+
+# An "unlock" talent is learnable only once unlocked (or learned before);
+# every other talent is known from the start.
+func _is_known(t: Dictionary) -> bool:
+	return t.unlock_kill == "" or _unlocked.has(t.id) or _learned.has(t.id)
+
+
+func _skill_points_left(skill: int) -> int:
+	return _skill_points[skill] if skill >= 0 and skill < _skill_points.size() else 0
+
+
+func _skill_level(skill: int) -> int:
+	return _skill_levels[skill] if skill >= 0 and skill < _skill_levels.size() else 0
+
+
+# The gate skill level a learned talent's next skill point needs.
+func _next_point_skill(t: Dictionary) -> int:
+	return t.gate_min + t.rank_ratio * int(_learned.get(t.id, 0))
 
 
 func _on_talent_hovered(node_id: int) -> void:
@@ -620,6 +671,11 @@ func _open_detail(node_id: int) -> void:
 	_detail_id = node_id
 	_detail_title.text = t.name
 	_detail_desc.text = t.description
+	if not t.per_level.is_empty():
+		_detail_desc.text += "\n\nEach level: %s." % TalentTree.bonus_text(t.per_level)
+	if t.gate_skill >= 0 and not t.per_point.is_empty():
+		_detail_desc.text += "\n\nEach %s point: %s." % [
+			Protocol.SKILL_NAMES[t.gate_skill], TalentTree.bonus_text(t.per_point)]
 	_refresh_detail()
 	_detail.visible = true
 
@@ -630,14 +686,32 @@ func _close_detail() -> void:
 
 
 # Learn (or Choose, picking the starting talent) — only while it can be had.
+# A learned talent with ranks offers its next skill point instead.
 func _refresh_detail() -> void:
 	if _detail_id == -1:
 		return
 	var t = _tree.by_id[_detail_id]
 	var learned: bool = _learned.has(_detail_id)
-	_detail_learn.text = "Choose" if _selection_mode else ("Learned" if learned else "Learn")
-	_detail_learn.disabled = learned or not _tree.requirement_met(t.prereq, _learned) or _points_available <= 0
+	if _selection_mode:
+		_detail_learn.text = "Choose"
+		_detail_learn.disabled = not _tree.requirement_met(t.prereq, _learned) or _points_available <= 0
+	elif learned and t.gate_skill >= 0:
+		var needs := _next_point_skill(t)
+		_detail_learn.text = "Add %s point (%d) — needs %s %d" % [
+			Protocol.SKILL_NAMES[t.gate_skill], _learned[_detail_id], Protocol.SKILL_NAMES[t.gate_skill], needs]
+		_detail_learn.disabled = _skill_level(t.gate_skill) < needs or _skill_points_left(t.gate_skill) <= 0
+	elif learned:
+		_detail_learn.text = "Learned"
+		_detail_learn.disabled = true
+	else:
+		_detail_learn.text = "Learn"
+		_detail_learn.disabled = not _is_known(t) or not _tree.requirement_met(t.prereq, _learned) or _points_available <= 0
 	var requires: Array = []
+	if t.unlock_kill != "":
+		requires.append(_line("%s " % _mark(_is_known(t)), -1, "Kill a %s" % t.unlock_kill))
+	if t.gate_skill >= 0:
+		# Skill levels aren't sent — the server checks the gate on Learn.
+		requires.append(_line("• ", -1, "%s %d" % [Protocol.SKILL_NAMES[t.gate_skill], t.gate_min]))
 	_requirement_lines(t.prereq, 0, requires)
 	_write_lines(_detail_requires, requires)
 	_detail_requires_heading.visible = not requires.is_empty()
@@ -700,6 +774,10 @@ func _requirement_lines(req: Dictionary, depth: int, lines: Array) -> void:
 		"stat":
 			# Not tracked by the client — the server checks it on Learn.
 			lines.append(_line(indent + "• ", -1, "%d %s" % [req.threshold, req.name]))
+		"skill":
+			# Skill levels aren't sent either — the server checks it on Learn.
+			var skill_name: String = Protocol.SKILL_NAMES[req.skill] if req.skill >= 0 else "?"
+			lines.append(_line(indent + "• ", -1, "%s %d" % [skill_name, req.threshold]))
 
 
 func _unlocks_lines(node_id: int) -> Array:

@@ -7,11 +7,6 @@ extends "res://world_editor/tools/place_tool.gd"
 var _ghost: Node3D  # this tool's own placement preview
 
 const RampMesh := preload("res://world/ramp_mesh.gd")
-const PillarTool := preload("res://world_editor/tools/pillar_tool.gd")
-var _pillar: PillarTool            # the Pillar shape — its hooks are forwarded there
-var _pillar_section: VBoxContainer # its settings, shown only for the Pillar shape
-var _is_pillar: bool:
-	get: return _wall_shape == "pillar"
 
 var _wall_drag_start:      Vector3 = Vector3.ZERO
 var _wall_dragging:        bool    = false
@@ -26,7 +21,7 @@ var _stair_dir:            int     = 0       # Stairs/Ramp climb direction, cycl
 var _room_floor:           bool    = false   # Room shape also places a floor slab under its walls
 var _wall_thick_edit:      LineEdit          # Thickness field — refreshed when Alt copies a wall's thickness
 var _wall_y_edit:          LineEdit          # Y field — refreshed by Shift+Scroll and [Y] (copy the selected wall's Y)
-var _wall_height_edit:     LineEdit          # Height field — refreshed by Scroll and [Y] on a pillar
+var _wall_height_edit:     LineEdit          # Height field — refreshed by Scroll
 var _wall_alt_latched:     bool    = false   # Alt was held at some point during this drag — its snap/lock has been applied
 var _neg_wall:             Dictionary = {}   # Negative + Alt: the wall this drag's cut is locked to ({} = free, slab-like rect)
 var _neg_start_local:      Vector2 = Vector2.ZERO  # drag start in _neg_wall's local (x, z) frame
@@ -56,13 +51,6 @@ const SELECT_CLICK_PX := 4.0
 
 const STAIR_MAX_STEPS    := 200
 const PLAYER_CLEARANCE   := 1.5   # server player capsule is 1.4 tall (radius 0.4 + height 1.0)
-
-func _ready() -> void:
-	_pillar = PillarTool.new()
-	_pillar.ed = ed
-	_pillar.walls = self
-	add_child(_pillar)
-
 
 func _wall_type_name(id: int) -> String:
 	if ed._wall_type_defs.has(id):
@@ -878,8 +866,7 @@ func build_page(wall_vbox: VBoxContainer) -> void:
 	var ramp_btn := Button.new(); ramp_btn.text = "Ramp"; ramp_btn.toggle_mode = true
 	var room_btn := Button.new(); room_btn.text = "Room"; room_btn.toggle_mode = true
 	var neg_btn := Button.new(); neg_btn.text = "Negative"; neg_btn.toggle_mode = true
-	var pillar_btn := Button.new(); pillar_btn.text = "Pillar"; pillar_btn.toggle_mode = true
-	var shape_btns := { "line": line_btn, "square": square_btn, "slab": slab_btn, "stairs": stairs_btn, "ramp": ramp_btn, "room": room_btn, "negative": neg_btn, "pillar": pillar_btn }
+	var shape_btns := { "line": line_btn, "square": square_btn, "slab": slab_btn, "stairs": stairs_btn, "ramp": ramp_btn, "room": room_btn, "negative": neg_btn }
 	var shape_row2 := HBoxContainer.new()
 	var pad_lbl := Label.new(); pad_lbl.custom_minimum_size = Vector2(50, 0)
 	shape_row2.add_child(pad_lbl)
@@ -891,10 +878,9 @@ func build_page(wall_vbox: VBoxContainer) -> void:
 			for other: String in shape_btns:
 				(shape_btns[other] as Button).button_pressed = (other == shape)
 			if _stair_step_row: _stair_step_row.visible = (shape == "stairs")
-			if _pillar_section: _pillar_section.visible = (shape == "pillar")
 			deactivate()  # the other shape's previews
 			ed._set_status("Wall shape: " + btn.text))
-		(shape_row2 if shape in ["stairs", "ramp", "room", "negative", "pillar"] else shape_row).add_child(btn)
+		(shape_row2 if shape in ["stairs", "ramp", "room", "negative"] else shape_row).add_child(btn)
 	wall_vbox.add_child(shape_row)
 	wall_vbox.add_child(shape_row2)
 
@@ -922,11 +908,7 @@ func build_page(wall_vbox: VBoxContainer) -> void:
 	ylbl.custom_minimum_size = Vector2(50, 0)
 	var yedit := LineEdit.new(); yedit.text = str(_wall_y); yedit.custom_minimum_size = Vector2(44, 0)
 	_wall_y_edit = yedit
-	yedit.text_changed.connect(func(v: String):
-		if not v.is_valid_float(): return
-		_wall_y = v.to_float()
-		# A pillar "on ground" ignores Y — typing one means use it.
-		if _is_pillar: _pillar.use_y())
+	yedit.text_changed.connect(func(v: String): _wall_y = v.to_float() if v.is_valid_float() else _wall_y)
 	yoff_row.add_child(ylbl); yoff_row.add_child(yedit)
 	wall_vbox.add_child(yoff_row)
 
@@ -953,15 +935,9 @@ func build_page(wall_vbox: VBoxContainer) -> void:
 	floor_check.toggled.connect(func(on: bool): _room_floor = on)
 	wall_vbox.add_child(floor_check)
 
-	_pillar_section = VBoxContainer.new()
-	wall_vbox.add_child(HSeparator.new())
-	wall_vbox.add_child(_pillar_section)
-	_pillar.build_section(_pillar_section)
-	_pillar_section.visible = _is_pillar
-
 	wall_vbox.add_child(HSeparator.new())
 	var wall_hint := Label.new()
-	wall_hint.text = "[LMB drag] define wall — start to end point, any angle\nSquare: drag defines opposite corners of a 4-wall rectangle\nSlab: same corners → one floor/ceiling slab covering that square's outer faces (vertical size = Height)\nStairs: drag the flight's footprint corner to corner; [R] cycles the climb direction (+X, +Z, -X, -Z); Height = total climb, Step = max rise\nRamp: same drag and [R] as Stairs → one sloped wedge from Y up to Y + Height at the far end (walkable up to 45°; can't be carved)\nRoom: same corners as Square → 4 walls + roof slab (slab thickness = Thickness); stack the next room at Y + Height + Thickness\nNegative: only cuts the selected wall — drag like Slab → carves that box (Y to Y+Height) out of it\n[LMB click] select the wall under the crosshair (tinted red); click empty ground or [Esc] to deselect\n[Del] remove selected wall  [G] or [Shift+Del] remove all its openings (back to a plain box)\n[Ctrl+Z] undo  [Ctrl+Shift+Z / Ctrl+Y] redo — walls and pillars\n[Y] copy the selected wall's Y into the Y field\n[Hold Alt] (other shapes, before or during the drag) snap the start to the selected wall's nearest corner and copy its thickness\n[Hold Alt] (Negative, before or during the drag) lock the cut to the selected wall — follows its rotation, full thickness: door/window, or floor hole in a slab\n[Hold Ctrl] snap endpoints to grid\n[Scroll] height — also sets the carved opening's height\n[Shift+Scroll] Y — raise it to build a ceiling, or to place a window/door at the right height\n" + PillarTool.HINT
+	wall_hint.text = "[LMB drag] define wall — start to end point, any angle\nSquare: drag defines opposite corners of a 4-wall rectangle\nSlab: same corners → one floor/ceiling slab covering that square's outer faces (vertical size = Height)\nStairs: drag the flight's footprint corner to corner; [R] cycles the climb direction (+X, +Z, -X, -Z); Height = total climb, Step = max rise\nRamp: same drag and [R] as Stairs → one sloped wedge from Y up to Y + Height at the far end (walkable up to 45°; can't be carved)\nRoom: same corners as Square → 4 walls + roof slab (slab thickness = Thickness); stack the next room at Y + Height + Thickness\nNegative: only cuts the selected wall — drag like Slab → carves that box (Y to Y+Height) out of it\n[LMB click] select the wall under the crosshair (tinted red); click empty ground or [Esc] to deselect\n[Del] remove selected wall  [G] or [Shift+Del] remove all its openings (back to a plain box)\n[Ctrl+Z] undo  [Ctrl+Shift+Z / Ctrl+Y] redo — walls\n[Y] copy the selected wall's Y into the Y field\n[Hold Alt] (other shapes, before or during the drag) snap the start to the selected wall's nearest corner and copy its thickness\n[Hold Alt] (Negative, before or during the drag) lock the cut to the selected wall — follows its rotation, full thickness: door/window, or floor hole in a slab\n[Hold Ctrl] snap endpoints to grid\n[Scroll] height — also sets the carved opening's height\n[Shift+Scroll] Y — raise it to build a ceiling, or to place a window/door at the right height"
 	wall_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	wall_vbox.add_child(wall_hint)
 
@@ -996,9 +972,6 @@ func _apply_alt_latch() -> void:
 			_copy_selected_wall_thickness()
 
 func on_lmb(pressed: bool, _event: InputEventMouseButton) -> void:
-	if _is_pillar:
-		_pillar.on_lmb(pressed)
-		return
 	var mouse := get_viewport().get_mouse_position()
 	if pressed:
 		_wall_press_mouse = mouse
@@ -1027,21 +1000,17 @@ func on_lmb(pressed: bool, _event: InputEventMouseButton) -> void:
 
 
 func on_scroll(dir: int) -> void:
-	if _is_pillar and _pillar.on_scroll(dir): return
 	if Input.is_key_pressed(KEY_SHIFT):
 		_wall_y += 0.10 * dir
 		_refresh_wall_y_edit()
 		ed._set_status("Wall Y: %.2f" % _wall_y)
 	else:
-		_wall_height = clampf(_wall_height + 0.25 * dir, 0.25 if _is_pillar else 0.5, 60.0 if _is_pillar else 30.0)
+		_wall_height = clampf(_wall_height + 0.25 * dir, 0.5, 30.0)
 		_refresh_wall_height_edit()
 		ed._set_status("Height: %.2f" % _wall_height)
 
 
 func on_delete(event: InputEventKey, _hit: Vector3) -> void:
-	if _is_pillar:
-		_pillar.on_delete()
-		return
 	if event.shift_pressed:
 		ed._with_history("walls", _clear_selected_wall_openings)
 	else:
@@ -1075,8 +1044,7 @@ func on_key(event: InputEventKey) -> bool:
 		ed._set_status("%s climbs %s" % [_wall_shape.capitalize(), STAIR_DIR_NAMES[_stair_dir]])
 		return true
 	if event.keycode == KEY_Y and not event.ctrl_pressed and not event.alt_pressed:
-		if _is_pillar: _pillar.copy_hovered()
-		else: _copy_selected_wall_y()
+		_copy_selected_wall_y()
 		return true
 	if event.keycode != KEY_G or event.ctrl_pressed or event.alt_pressed: return false
 	ed._with_history("walls", _clear_selected_wall_openings)
@@ -1084,7 +1052,6 @@ func on_key(event: InputEventKey) -> bool:
 
 
 func cancel() -> String:
-	if _is_pillar: return _pillar.cancel()
 	if not _wall_dragging:
 		if _selected_wall_index() < 0: return ""
 		_wall_selected = {}
@@ -1094,13 +1061,10 @@ func cancel() -> String:
 
 
 func is_dragging() -> bool:
-	return _pillar.is_dragging() if _is_pillar else _wall_dragging
+	return _wall_dragging
 
 
 func update(_delta: float, mouse: Vector2, _hit: Vector3) -> void:
-	if _is_pillar:
-		_pillar.update(mouse)
-		return
 	_apply_alt_latch()
 	_update_wall_ghost(_wall_cursor(mouse))
 
@@ -1108,11 +1072,9 @@ func update(_delta: float, mouse: Vector2, _hit: Vector3) -> void:
 func deactivate() -> void:
 	_hide_wall_hover()
 	if _ghost: _ghost.visible = false
-	_pillar.deactivate()
 
 
 func status_hint() -> String:
-	if _is_pillar: return _pillar.status_hint()
 	return "[LMB drag] define wall  [Hold Ctrl] snap to grid  [Scroll] height  [Shift+Scroll] Y  [Click] select wall  [Delete] remove selected  [G] clear its openings  [Y] copy its Y  [Alt] snap to it  [Esc] cancel  — %s (%s) h=%.1f t=%.1f y=%.2f (%d walls)" % \
 		[_wall_type_name(_wall_paint_type), _wall_shape, _wall_height, _wall_half_thickness * 2.0, _wall_y, (ed._wd._walls.size() if ed._wd != null else 0)]
 

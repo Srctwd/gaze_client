@@ -9,10 +9,11 @@ class R:
 def i32(v): return v-0x100000000 if v>=0x80000000 else v
 def load(path):
     r=R(open(path,'rb').read()); W={}
-    magic=r.u32(); assert magic in (0x47574C37,0x47574C38,0x47574C39), hex(magic)  # GWL7; GWL8 (no biome material/spawner); GWL9 (+ pillars)
+    magic=r.u32(); assert magic in (0x47574C37,0x47574C38,0x47574C39,0x47574C41), hex(magic)  # GWL7; GWL8 (no biome material/spawner); GWL9 (+ pillars, dropped); GWLA (object layer)
     W['cc']=r.u32(); W['cx']=r.u32(); W['cz']=r.u32(); W['cs']=r.f()
     W['ox']=i32(r.u32()); W['oz']=i32(r.u32()); so=r.u32(); bo=r.u32()
-    po=r.u32() if magic==0x47574C39 else 0
+    if magic==0x47574C39: r.u32()  # pillar_offset — pillars are gone
+    layered=magic==0x47574C41
     n=W['cx']*W['cz']; cells=(W['cc']+1)**2
     tab=[(r.u8(),r.u8(),r.u32()) for _ in range(n)]
     W['chunks']=[]
@@ -21,7 +22,8 @@ def load(path):
         if t==2: h2=[r.f() for _ in range(cells)]; h3=[r.f() for _ in range(cells)]
         W['chunks'].append(dict(type=t,biome=b,h1=h1,h2=h2,h3=h3))
     r.p=so
-    W['objs']=[dict(type=r.u8(),x=r.f(),z=r.f(),radius=r.f(),height=r.f()) for _ in range(r.u32())]
+    # layer: terrain sheet the base stands on — 0 h1 surface, 1 h2 cave ceiling top, 2 h3 cave floor
+    W['objs']=[dict(type=r.u8(),x=r.f(),z=r.f(),radius=r.f(),height=r.f(),layer=r.u8() if layered else 0) for _ in range(r.u32())]
     W['water']=[dict(x=r.f(),z=r.f(),width=r.f(),depth=r.f(),y=r.f(),wf=r.u8()) for _ in range(r.u32())]
     W['biomes']=[]
     for _ in range(r.u8()):
@@ -41,21 +43,17 @@ def load(path):
         w['op']=[tuple(r.f() for _ in range(6)) for _ in range(r.u8())]
         W['walls'].append(w)
     W['wtypes']=[(r.u8(),r.ps()) for _ in range(r.u32())]
-    W['pillars']=[]  # upright cylinders; base = terrain under the centre + yo
-    if po:
-        assert r.p==po,(r.p,po)
-        W['pillars']=[dict(type=r.u8(),x=r.f(),z=r.f(),radius=r.f(),height=r.f(),yo=r.f()) for _ in range(r.u32())]
-    assert r.eof()
+    # a GWL9 file's pillar section follows here — ignored
     return W
 def save(W,path):
     out=bytearray(); P=lambda fmt,*a: out.extend(struct.pack('<'+fmt,*a))
     def ps(s): b=s.encode()[:255]; P('B',len(b)); out.extend(b)
     n=W['cx']*W['cz']; cells=(W['cc']+1)**2
-    cur=40+n*6; offs=[]
+    cur=36+n*6; offs=[]
     for c in W['chunks']:
         offs.append(cur); cur+=cells*4*(3 if c['type']==2 else 1)
-    P('I',0x47574C39); P('III',W['cc'],W['cx'],W['cz']); P('f',W['cs'])
-    P('II',W['ox']&0xFFFFFFFF,W['oz']&0xFFFFFFFF); P('I',cur); P('I',0); P('I',0)  # box_off, pillar_off: patched below
+    P('I',0x47574C41); P('III',W['cc'],W['cx'],W['cz']); P('f',W['cs'])
+    P('II',W['ox']&0xFFFFFFFF,W['oz']&0xFFFFFFFF); P('I',cur); P('I',0)  # box_off: patched below
     for c,o in zip(W['chunks'],offs): P('BBI',c['type'],c['biome'],o)
     for c in W['chunks']:
         out.extend(struct.pack('<%df'%cells,*c['h1']))
@@ -63,7 +61,7 @@ def save(W,path):
             out.extend(struct.pack('<%df'%cells,*c['h2'])); out.extend(struct.pack('<%df'%cells,*c['h3']))
     assert len(out)==cur
     P('I',len(W['objs']))
-    for o in W['objs']: P('Bffff',o['type'],o['x'],o['z'],o['radius'],o['height'])
+    for o in W['objs']: P('BffffB',o['type'],o['x'],o['z'],o['radius'],o['height'],o.get('layer',0))
     P('I',len(W['water']))
     for w in W['water']: P('fffffB',w['x'],w['z'],w['width'],w['depth'],w['y'],w['wf'])
     P('B',len(W['biomes']))
@@ -83,8 +81,4 @@ def save(W,path):
         for o in w['op']: P('6f',*o)
     P('I',len(W['wtypes']))
     for i,t in W['wtypes']: P('B',i); ps(t)
-    struct.pack_into('<I',out,36,len(out))
-    pillars=W.get('pillars',[])
-    P('I',len(pillars))
-    for p in pillars: P('Bfffff',p['type'],p['x'],p['z'],p['radius'],p['height'],p.get('yo',0.0))
     open(path,'wb').write(out)

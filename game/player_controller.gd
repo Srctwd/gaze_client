@@ -15,17 +15,31 @@ const _YAW_THRESHOLD  := 0.033
 const _PICKUP_HOLD    := 0.15
 const _INTERACT_RANGE := 3.0
 const _PICKUP_RANGE   := 3.0
+const _LOOK_RANGE     := 10.0
+const _LOOK_COLOR     := Color(0.3, 1.0, 0.3)  # green
+const _LOOK_DURATION  := 2.5  # seconds a Look stays up (NPC speech: 6)
+const _LOOK_ITEM_HEIGHT := 0.4  # a floor item's Look text, meters above where it lies
+
+# Shift+<digit> Looks at a gear slot: the item there says its base stats over
+# your own unit (an empty slot says nothing). Gear slot order, Sheath on 0.
+const _LOOK_SLOT_KEYS := {
+	KEY_1: Protocol.SLOT_MAINHAND, KEY_2: Protocol.SLOT_OFFHAND,
+	KEY_3: Protocol.SLOT_HEADGEAR, KEY_4: Protocol.SLOT_ARMOR,
+	KEY_5: Protocol.SLOT_GLOVES,   KEY_6: Protocol.SLOT_BOOTS,
+	KEY_7: Protocol.SLOT_BAG,      KEY_8: Protocol.SLOT_NECKLACE,
+	KEY_9: Protocol.SLOT_TRINKET,  KEY_0: Protocol.SLOT_SHEATH,
+}
 
 const _BAG_DIGIT_KEYS := {
 	KEY_1: 0, KEY_2: 1, KEY_3: 2, KEY_4: 3, KEY_5: 4,
 	KEY_6: 5, KEY_7: 6, KEY_8: 7, KEY_9: 8,
 }
 
-# Shift alone inspects every container slot you're wearing (server no-ops
-# for whichever aren't holding one); Shift+left-click inspects whatever
-# floor item is aimed at (same targeting as E-hold pickup) using data
-# already delivered in SpawnFloorItem — no round trip needed for that one.
-const _INSPECT_SLOTS := [Protocol.SLOT_BAG, Protocol.SLOT_QUIVER, Protocol.SLOT_POUCH]
+# Shift+B Looks inside your bag: asks the server for whichever slot holds it
+# — a hand carrying it (MainHand, then OffHand), else the Bag slot — and the
+# answer (InspectItemResponse) is listed in green over your own unit. One
+# request only: the server keeps a single pending instant action per player
+# (ActionTable::queue_instant), so a second one the same tick replaces it.
 
 func _ready() -> void:
 	Network.item_inspected.connect(_on_item_inspected)
@@ -128,7 +142,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		if Input.is_key_pressed(KEY_SHIFT):
-			_inspect_world_aim()
+			_look_at_aim()
 			return
 		# Force a fresh aim sync right before firing — MoveIntent is normally rate-limited
 		# by _YAW_THRESHOLD, so a small look adjustment just before the click could
@@ -177,8 +191,11 @@ func _input(event: InputEvent) -> void:
 	if Input.is_key_pressed(KEY_B) and _BAG_DIGIT_KEYS.has(event.keycode):
 		Network.send(Protocol.pkt_bag_slot_swap(_BAG_DIGIT_KEYS[event.keycode]))
 		return
-	if event.keycode == KEY_SHIFT:
-		_inspect_own_gear()
+	if Input.is_key_pressed(KEY_SHIFT) and event.keycode == KEY_B:
+		_look_in_bag()
+		return
+	if Input.is_key_pressed(KEY_SHIFT) and _LOOK_SLOT_KEYS.has(event.keycode):
+		_look_at_slot(_LOOK_SLOT_KEYS[event.keycode])
 		return
 	if event.keycode == KEY_1:
 		var aimed_id: int = _targeting.pick_aimed_unit()
@@ -215,41 +232,79 @@ func stop_movement() -> void:
 	_last_pitch  = _camera.pitch
 	_send_intent(_last_intent, _last_yaw, _last_pitch)
 
-# Asks the server what's in every container slot worn right now — it
-# silently no-ops (no response) for any slot that isn't holding one, so
-# firing all three blind is simpler than tracking which ones are equipped.
-func _inspect_own_gear() -> void:
-	for slot in _INSPECT_SLOTS:
-		Network.send(Protocol.pkt_inspect_item(slot))
+func _look_in_bag() -> void:
+	var slot := Protocol.SLOT_BAG
+	if equipment != null:
+		for hand in [Protocol.SLOT_MAINHAND, Protocol.SLOT_OFFHAND]:
+			var held: int = equipment.get_slot_item(GameState.player_net_id, hand)
+			if Protocol.item_defs.get(held, {}).get("bag_capacity", 0) > 0:
+				slot = hand
+				break
+	print("[look] asking for bag contents in slot %d" % slot)
+	Network.send(Protocol.pkt_inspect_item(slot))
 
+# The Shift+B answer, one line per item:
+#   Bag [6]:
+#   [Sword]
+#   [Arrow] x2
 func _on_item_inspected(container_def_id: int, contents: Array) -> void:
-	var container_name: String = Protocol.item_name_by_id.get(container_def_id, "?")
-	print("[inspect] %s: %s" % [container_name, _format_contents(contents)])
+	var text := _container_text(container_def_id, contents)
+	print("[look] %s" % text.replace("\n", " "))
+	_entity_manager.say(GameState.player_net_id, text, _LOOK_COLOR, null, 0.0, _LOOK_DURATION)
 
-# No server round trip — a floor container's contents already arrived with
-# its SpawnFloorItem (see floor_items.gd), same as its position/model.
-func _inspect_world_aim() -> void:
-	if floor_items == null:
-		return
-	var item_id: int = _targeting.pick_aimed_item(floor_items._items)
-	if item_id == -1 or not _is_item_in_pickup_range(item_id):
-		return
-	var data: Dictionary = floor_items.get_item_data(item_id)
-	if data.is_empty():
-		return
-	var item_name: String = Protocol.item_name_by_id.get(data.def_id, "?")
-	print("[inspect] %s on the ground: %s" % [item_name, _format_contents(data.contents)])
-
-# Formats a container's 9 {def_id, quantity} slots into a player-readable
-# list — quantity shown in brackets only for stackable items (max_stack > 1
-# in item_types), matching the resume's example ("Arrow [4]" vs plain "Sword").
-func _format_contents(contents: Array) -> String:
-	var parts: Array = []
+# Also a floor container's Shift+LMB Look (its contents came with SpawnFloorItem).
+func _container_text(container_def_id: int, contents: Array) -> String:
+	var def: Dictionary = Protocol.item_defs.get(container_def_id, {})
+	var lines: Array[String] = ["%s [%d]:" % [def.get("name", "?"), def.get("bag_capacity", 0)]]
 	for slot: Dictionary in contents:
 		var def_id: int = slot.def_id
 		if def_id == 0:
 			continue
-		var item_name: String = Protocol.item_name_by_id.get(def_id, "?")
-		var max_stack: int = Protocol.item_defs.get(def_id, {}).get("max_stack", 1)
-		parts.append("%s [%d]" % [item_name, slot.quantity] if max_stack > 1 else item_name)
-	return ", ".join(parts) if not parts.is_empty() else "(empty)"
+		var line := "[%s]" % Protocol.item_name_by_id.get(def_id, "?")
+		lines.append(line if slot.quantity <= 1 else "%s x%d" % [line, slot.quantity])
+	if lines.size() == 1:
+		lines.append("(empty)")
+	return "\n".join(lines)
+
+# Look (Shift+LMB): whatever is aimed at describes itself in green. For now
+# that's floor items — the item says its name and base stats over itself; a
+# floor container also prints its contents (they arrived with its
+# SpawnFloorItem, see floor_items.gd — no round trip).
+func _look_at_aim() -> void:
+	if floor_items == null or not _entity_manager.entities.has(GameState.player_net_id):
+		return
+	var item_id: int = _targeting.pick_aimed_item(floor_items._items)
+	if item_id == -1:
+		print("[look] no floor item aimed (%d known)" % floor_items._items.size())
+		return
+	var node := floor_items._items[item_id] as Node3D
+	var player_pos: Vector3 = (_entity_manager.entities[GameState.player_net_id] as StaticBody3D).position
+	if player_pos.distance_to(node.position) > _LOOK_RANGE:
+		print("[look] aimed floor item is %.1f m away (max %.0f)" % [player_pos.distance_to(node.position), _LOOK_RANGE])
+		return
+	var data: Dictionary = floor_items.get_item_data(item_id)
+	if data.is_empty():
+		return
+	var def: Dictionary = Protocol.item_defs.get(data.def_id, {})
+	if def.is_empty():
+		return
+	# A container (a dropped bag) lists its contents over itself, like Shift+B.
+	var text: String = _container_text(data.def_id, data.contents) if def.bag_capacity > 0 \
+		else Protocol.item_look_text(data.def_id)
+	print("[look] %s" % text.replace("\n", " "))
+	_entity_manager.say(item_id, text, _LOOK_COLOR, node, _LOOK_ITEM_HEIGHT, _LOOK_DURATION)
+
+# A container (the bag, in hand or worn) shows its contents like Shift+B
+# instead of its stats.
+func _look_at_slot(slot: int) -> void:
+	if equipment == null:
+		return
+	var def_id: int = equipment.get_slot_item(GameState.player_net_id, slot)
+	if Protocol.item_defs.get(def_id, {}).get("bag_capacity", 0) > 0:
+		print("[look] asking for container contents in slot %d" % slot)
+		Network.send(Protocol.pkt_inspect_item(slot))
+		return
+	var text: String = Protocol.item_look_text(def_id)
+	print("[look] slot %d: %s" % [slot, text if not text.is_empty() else "(empty)"])
+	if not text.is_empty():
+		_entity_manager.say(GameState.player_net_id, text, _LOOK_COLOR, null, 0.0, _LOOK_DURATION)

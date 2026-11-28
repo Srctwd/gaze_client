@@ -1,0 +1,66 @@
+[gd_scene format=3 uid="uid://2v7a36hteg20"]
+
+[ext_resource type="PackedScene" uid="uid://ofp130i2aoji" path="res://assets/meshes/HumanFemale.glb" id="1_human"]
+
+[node name="HumanFemale" unique_id=430417496 instance=ExtResource("1_human")]
+
+[node name="RightHand" type="BoneAttachment3D" parent="Armature/Skeleton3D" parent_id_path=PackedInt32Array(587891793) index="6" unique_id=2083107193]
+transform = Transform3D(-0.07568801, -0.997131, 2.3841858e-07, 0.99713135, -0.07568799, -9.758846e-07, 9.853393e-07, 1.4901161e-07, 1, -3.7026122, 2.971093, 2.3841858e-07)
+bone_name = "Hand.R"
+
+[node name="HandGrip" type="Marker3D" parent="Armature/Skeleton3D/RightHand" index="0" unique_id=335810992]
+transform = Transform3D(0.9999999, 0, 0, 0, -4.3711385e-08, 1, 0, -0.9999999, -4.371139e-08, 0, 0, 0)
+
+[node name="LeftHand" type="BoneAttachment3D" parent="Armature/Skeleton3D" parent_id_path=PackedInt32Array(587891793) index="7" unique_id=939193207]
+transform = Transform3D(-0.07568801, 0.997131, -2.3841858e-07, -0.99713135, -0.07568799, -9.758846e-07, -9.853393e-07, 1.4901161e-07, 1, 3.7026122, 2.971093, 2.3841858e-07)
+bone_name = "Hand.L"
+
+[node name="OffHandGrip" type="Marker3D" parent="Armature/Skeleton3D/LeftHand" index="0" unique_id=1548346777]
+transform = Transform3D(0.99999994, -1.4769003e-13, -1.1368684e-13, -1.6146954e-13, 0.99999994, 0, 0, 0, 1, -0.010585, 0.139452, 0)
+
+[node name="HeadBone" type="BoneAttachment3D" parent="Armature/Skeleton3D" parent_id_path=PackedInt32Array(587891793) index="8" unique_id=752975413]
+transform = Transform3D(1, 0, 2.3841854e-07, 0, 0.9999999, 0, -2.3841854e-07, 0, 1, 0, 3.5434375, 0)
+bone_name = "Head"
+
+[node name="Head" type="Marker3D" parent="Armature/Skeleton3D/HeadBone" index="0" unique_id=182452107]
+transform = Transform3D(1, 0, 5.684342e-14, 0, 0.99999976, 0, -5.684342e-14, 0, 1, 0, 0.27586, 0.121811)
+
+[node name="ChestBone" type="BoneAttachment3D" parent="Armature/Skeleton3D" parent_id_path=PackedInt32Array(587891793) index="9" unique_id=1500238379]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3800592, 0)
+bone_name = "Chest"
+
+[node name="Back" type="Marker3D" parent="Armature/Skeleton3D/ChestBone" index="0" unique_id=2021902710]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.510143)
+
+[node name="HitPoint" type="Marker3D" parent="Armature/Skeleton3D/ChestBone" index="1" unique_id=2018626889]
+
+[node name="HipBone" type="BoneAttachment3D" parent="Armature/Skeleton3D" parent_id_path=PackedInt32Array(587891793) index="10" unique_id=1133645245]
+transform = Transform3D(0, 1, 0, 0, 0, 1, 1, 0, 0, 0, -4.7683716e-07, 0)
+bone_name = "Hip.L"
+
+[node name="Hip" type="Marker3D" parent="Armature/Skeleton3D/HipBone" index="0" unique_id=277431978]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.458238)
+
+[node name="FirstPersonHandGrip" type="Marker3D" parent="." index="2" unique_id=1804887736]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, -0.25, 1.35, 0.45)
+
+[node name="FirstPersonOffHandGrip" type="Marker3D" parent="." index="3" unique_id=1757073562]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0.25, 1.35, 0.45)
+
+[node name="Base_002" parent="Armature/Skeleton3D"]
+metadata/body_part = &"torso"
+
+[node name="Base_010" parent="Armature/Skeleton3D"]
+metadata/body_part = &"head"
+
+[node name="Base_013" parent="Armature/Skeleton3D"]
+metadata/body_part = &"arm_l"
+
+[node name="Base_014" parent="Armature/Skeleton3D"]
+metadata/body_part = &"arm_r"
+
+[node name="Base_012" parent="Armature/Skeleton3D"]
+metadata/body_part = &"leg_l"
+
+[node name="Base_011" parent="Armature/Skeleton3D"]
+metadata/body_part = &"leg_r"

@@ -40,6 +40,7 @@ const DELETE_CHARACTER_RESPONSE := 0x26
 const AUTO_ACTION_TOGGLE        := 0x29
 const AUTO_ACTION_STATE         := 0x2A
 const SKILL_UP                  := 0x33
+const TALENT_UP                 := 0x34
 const CHARACTER_LIST_REQUEST    := 0x2B
 const CHARACTER_LIST            := 0x2C
 const CREATE_CHARACTER_REQUEST  := 0x2D
@@ -138,7 +139,7 @@ const ACTION_GATHERING  := 20
 const ACTION_SCRIBING   := 21
 
 # ── Skills (SkillId enum, server components/skills.h) ──────────────────────
-const SKILL_NAMES := ["Fighting", "Shielding", "Casting", "Fishing", "Conjuring", "Smithing", "Enchanting", "Gathering", "Scribing"]
+const SKILL_NAMES := ["Fighting", "Shooting", "Casting", "Fishing", "Conjuring", "Smithing", "Enchanting", "Gathering", "Scribing"]
 
 # ── Action request opcodes (client → server) ───────────────────────────────
 const ACTION_REQ_JUMP   := 0x01  # ActionType::Jump
@@ -204,9 +205,36 @@ func _load_item_types() -> void:
 			"ammo_category":     entry.get("ammo_category", ""),
 			"size":              entry.get("size", "Small"),
 			"break_chance":      float(entry.get("break_chance", 0.0)),
+			"def":               int(entry.get("def", 0)),
+			"armor":             int(entry.get("armor", 0)),
 		}
 		item_id_by_name[item_name] = id
 		item_name_by_id[id] = item_name
+
+# What an item "says" when Looked at (Shift+LMB / Shift+<slot>), from its
+# base stats: "[Fire Sword] Atk:24, Fire:11, Def:2, Arm:1". Physical damage is
+# Atk, every other element by its capitalized name; zeroes are left out.
+func item_look_text(def_id: int) -> String:
+	var def: Dictionary = item_defs.get(def_id, {})
+	if def.is_empty():
+		return ""
+	var stats: Array[String] = []
+	var damage: Dictionary = def.damage
+	if damage.has("physical"):
+		_append_stat(stats, "Atk", float(damage.physical))
+	for element: String in damage:
+		if element != "physical":
+			_append_stat(stats, element.capitalize(), float(damage[element]))
+	_append_stat(stats, "Def", def.def)
+	_append_stat(stats, "Arm", def.armor)
+	var text := "[%s]" % def.name
+	return text if stats.is_empty() else "%s %s" % [text, ", ".join(stats)]
+
+static func _append_stat(stats: Array[String], label: String, value: float) -> void:
+	if value == 0.0:
+		return
+	# 4.0 -> "4", 0.5 -> "0.5"
+	stats.append("%s:%s" % [label, str(int(value)) if value == floorf(value) else str(value)])
 
 func item_id(item_name: String) -> int:
 	return item_id_by_name.get(item_name, -1)
@@ -273,20 +301,21 @@ static func pkt_character_list(token: String) -> PackedByteArray:
 	_append_str(pkt, token)
 	return pkt
 
-# Only valid at character select. `talent` is the starting (tier 0) talent;
-# `skin_color` is 0xRRGGBBAA.
-static func pkt_create_character(token: String, char_name: String, race: int, talent: int, skin_color: int) -> PackedByteArray:
+# Only valid at character select. `sex` is Races.MALE/FEMALE; `talent` is the
+# starting (tier 0) talent; `skin_color` is 0xRRGGBBAA.
+static func pkt_create_character(token: String, char_name: String, race: int, sex: int, talent: int, skin_color: int) -> PackedByteArray:
 	var pkt := PackedByteArray([CREATE_CHARACTER_REQUEST])
 	_append_str(pkt, token)
 	_append_str(pkt, char_name)
 	pkt.append(race)
+	pkt.append(sex)
 	pkt.append(talent)
 	var offset := pkt.size()
 	pkt.resize(offset + 4)
 	pkt.encode_u32(offset, skin_color)
 	return pkt
 
-# A character's race and skin colour (Appearance back) — only while in the
+# A character's race, sex and skin colour (Appearance back) — only while in the
 # world; at character select CharacterList already carries them.
 static func pkt_appearance_request(char_id: int) -> PackedByteArray:
 	var pkt := PackedByteArray([APPEARANCE_REQUEST, 0, 0, 0, 0])

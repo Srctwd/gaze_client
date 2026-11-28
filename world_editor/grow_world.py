@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Grows a world.bin (GWL7/GWL8/GWL9) by adding chunks around its edges.
+# Grows a world.bin (GWL7/GWL8/GWL9/GWLA) by adding chunks around its edges.
 #
 #   python3 grow_world.py world.bin bigger.bin --ring 4
 #   python3 grow_world.py world.bin world.bin --east 8 --south 2      (in place, keeps world.bin.bak)
@@ -34,8 +34,8 @@ HEADER_FORMAT = '<IIIIfiiII'
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 TABLE_ENTRY_FORMAT = '<BBI'
 TABLE_ENTRY_SIZE = struct.calcsize(TABLE_ENTRY_FORMAT)
-SUPPORTED_MAGICS = (0x47574C37, 0x47574C38, 0x47574C39)
-MAGIC_GWL9 = 0x47574C39  # header has a trailing pillar_offset
+SUPPORTED_MAGICS = (0x47574C37, 0x47574C38, 0x47574C39, 0x47574C41)
+MAGIC_GWL9 = 0x47574C39  # legacy: header has a trailing pillar_offset (kept valid so old files still grow)
 CHUNK_TERRAIN = 0
 CHUNK_CAVE = 2
 
@@ -122,7 +122,7 @@ def main():
         file_bytes = mmap.mmap(input_file.fileno(), 0, access=mmap.ACCESS_READ)
     magic, chunk_cells, chunks_x, chunks_z, cell_size, origin_cx, origin_cz, static_offset, box_offset = struct.unpack_from(HEADER_FORMAT, file_bytes, 0)
     if magic not in SUPPORTED_MAGICS:
-        sys.exit('unsupported world format %#x (need GWL7/GWL8/GWL9)' % magic)
+        sys.exit('unsupported world format %#x (need GWL7/GWL8/GWL9/GWLA)' % magic)
     has_pillars = magic == MAGIC_GWL9
     header_size = HEADER_SIZE + (4 if has_pillars else 0)
     pillar_offset = struct.unpack_from('<I', file_bytes, HEADER_SIZE)[0] if has_pillars else 0

@@ -25,6 +25,7 @@ extends RefCounted
 #   {"type": "and"/"or", "children": Array[Requirement]}
 #   {"type": "sum", "group": String, "threshold": int}
 #   {"type": "stat", "name": String, "threshold": int}
+#   {"type": "skill", "name": String, "threshold": int}
 var talents: Array = []
 var by_id: Dictionary = {}      # node_id -> talent dict
 var key_to_id: Dictionary = {}  # kept around (not just local to load()) so edits can be re-parsed
@@ -63,6 +64,13 @@ func load(path: String) -> bool:
 			"bonus": row.get("bonus", []),
 			"effects": row.get("effects", []),
 			"params": row.get("params", {}),
+			# Skill gate / ranks / unlock — not edited here, but carried through
+			# save() untouched (see talents_template.json on the server).
+			"skill": row.get("skill"),
+			"rank_ratio": row.get("rank_ratio"),
+			"per_point": row.get("per_point"),
+			"per_level": row.get("per_level"),
+			"unlock": row.get("unlock"),
 			"description": row.get("description", ""),
 			"x": row.get("x"),
 			"y": row.get("y"),
@@ -94,6 +102,9 @@ func save(path: String) -> bool:
 		# Effect tuning values (e.g. Climb's climb_ratio) — only written when set.
 		if not (t.get("params", {}) as Dictionary).is_empty():
 			row["params"] = t.params
+		for field in ["skill", "rank_ratio", "per_point", "per_level", "unlock"]:
+			if t.get(field) != null:
+				row[field] = t[field]
 		# Omitted (not written as null) for a talent that's never been
 		# manually positioned, so it keeps auto-laying-out as the tree
 		# structure around it changes.
@@ -146,6 +157,9 @@ func _parse_requires(node, key_to_id: Dictionary) -> Dictionary:
 		if node.has("stat"):
 			var st: Dictionary = node["stat"]
 			return { "type": "stat", "name": st.name, "threshold": int(st.at_least) }
+		if node.has("skill"):
+			var sk: Dictionary = node["skill"]
+			return { "type": "skill", "name": sk.name, "threshold": int(sk.at_least) }
 
 	push_error("TalentTreeData: malformed requires node: " + str(node))
 	return { "type": "none" }
@@ -213,7 +227,7 @@ func requirement_to_text(req: Dictionary) -> String:
 			return " or ".join(parts)
 		"sum":
 			return "%d+ %s talents" % [req.threshold, req.group]
-		"stat":
+		"stat", "skill":
 			return "%s >= %d" % [req.name.capitalize(), req.threshold]
 	return "?"
 

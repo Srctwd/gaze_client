@@ -163,8 +163,8 @@ func _on_character_deleted(result: int) -> void:
 		_select_error.text = "Couldn't delete. Log in again and retry."
 
 
-func _on_create_requested(char_name: String, race: int, talent: int, skin_color: int) -> void:
-	Network.send(Protocol.pkt_create_character(_token, char_name, race, talent, skin_color))
+func _on_create_requested(char_name: String, race: int, sex: int, talent: int, skin_color: int) -> void:
+	Network.send(Protocol.pkt_create_character(_token, char_name, race, sex, talent, skin_color))
 
 
 func _on_character_list(ok: bool, characters: Array) -> void:

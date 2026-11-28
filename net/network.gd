@@ -18,7 +18,10 @@ signal floor_item_destroyed(net_id: int)
 signal equip_synced(net_id: int, slot: int, item_def_id: int, quantity: int)
 signal xp_gained(monster_net_id: int, player_ids: Array)
 signal level_up(net_id: int, new_level: int)
-signal talent_synced(points_available: int, learned: Array)
+# skill_points: unspent per skill, skill_levels: each skill's level, both
+# Protocol.SKILL_NAMES order. learned:
+# node_id -> skill points in it. unlocked: known "unlock" talent ids.
+signal talent_synced(points_available: int, skill_points: Array, skill_levels: Array, learned: Dictionary, levels: Dictionary, unlocked: Array)
 signal free_aim_shot(actor_id: int, origin: Vector3, yaw: float, pitch: float, speed: float, max_range: float, effect: int)
 signal player_chat(player_net_id: int, text: String)
 signal npc_speech(npc_net_id: int, target_player_net_id: int, text: String)
@@ -29,9 +32,10 @@ signal character_deleted(result: int)
 signal character_list(ok: bool, characters: Array)
 signal character_created(result: int)
 signal player_character_synced(net_id: int, char_id: int)
-signal appearance_received(char_id: int, race: int, color: Color)
+signal appearance_received(char_id: int, race: int, sex: int, color: Color)
 signal auto_action_changed(on: bool)
 signal skill_up(skill: int, level: int)
+signal talent_up(node_id: int, level: int)
 
 const HOST     = "stonegaze.link"
 const PORT     = 7777
@@ -155,13 +159,31 @@ func _parse(data: PackedByteArray) -> void:
 			for i in _count:
 				_ids.append(data.decode_u32(6 + i * 4))
 			xp_gained.emit(_monster_id, _ids)
-		0x15: # TalentSync: points_available(u8) count(u8) [node_id(u8)]×count
+		0x15: # TalentSync: talent_points(u8) [skill_points(u8)]×SKILL_COUNT [skill_level(u8)]×SKILL_COUNT count(u8) [node_id(u8) points(u8) level(u8)]×count unlocked(u8) [node_id(u8)]×unlocked
 			var _points := data[1]
-			var _count  := data[2]
-			var _learned: Array = []
+			var _at := 2
+			var _skill_points: Array = []
+			for i in Protocol.SKILL_NAMES.size():
+				_skill_points.append(data[_at])
+				_at += 1
+			var _skill_levels: Array = []
+			for i in Protocol.SKILL_NAMES.size():
+				_skill_levels.append(data[_at])
+				_at += 1
+			var _count := data[_at]
+			_at += 1
+			var _learned: Dictionary = {}
+			var _levels: Dictionary = {}
 			for i in _count:
-				_learned.append(data[3 + i])
-			talent_synced.emit(_points, _learned)
+				_learned[data[_at]] = data[_at + 1]
+				_levels[data[_at]] = data[_at + 2]
+				_at += 3
+			var _unlocked_count := data[_at]
+			_at += 1
+			var _unlocked: Array = []
+			for i in _unlocked_count:
+				_unlocked.append(data[_at + i])
+			talent_synced.emit(_points, _skill_points, _skill_levels, _learned, _levels, _unlocked)
 		0x17: # FreeAimShot: actor(u32) origin(f32×3) yaw(f32) pitch(f32) speed(f32) max_range(f32) effect(u8)
 			free_aim_shot.emit(data.decode_u32(1),
 				Vector3(data.decode_float(5), data.decode_float(9), data.decode_float(13)),
@@ -197,7 +219,7 @@ func _parse(data: PackedByteArray) -> void:
 			action_windup.emit(data.decode_u32(1), data[5], data.decode_float(6))
 		0x26: # DeleteCharacterResponse: result(u8) — requesting peer only
 			character_deleted.emit(data[1])
-		0x2C: # CharacterList: ok(u8, 0 = login expired) count(u8) [id(u32) name(str) race(u8) experience(u32) skin_color(u32)]×count — requesting peer only
+		0x2C: # CharacterList: ok(u8, 0 = login expired) count(u8) [id(u32) name(str) race(u8) sex(u8) experience(u32) skin_color(u32)]×count — requesting peer only
 			var _cl_chars: Array = []
 			var _cl_offset := 3
 			for i in data[2]:
@@ -207,21 +229,24 @@ func _parse(data: PackedByteArray) -> void:
 					"id": data.decode_u32(_cl_offset),
 					"name": data.slice(_cl_offset + 5, _cl_after).get_string_from_utf8(),
 					"race": data[_cl_after],
-					"experience": data.decode_u32(_cl_after + 1),
-					"skin_color": data.decode_u32(_cl_after + 5),
+					"sex": data[_cl_after + 1],
+					"experience": data.decode_u32(_cl_after + 2),
+					"skin_color": data.decode_u32(_cl_after + 6),
 				})
-				_cl_offset = _cl_after + 9
+				_cl_offset = _cl_after + 10
 			character_list.emit(data[1] != 0, _cl_chars)
 		0x2E: # CreateCharacterResponse: result(u8) — requesting peer only
 			character_created.emit(data[1])
 		0x30: # PlayerCharacter: net_id(u32) char_id(u32) — when a player unit enters view (own included), after its spawn
 			player_character_synced.emit(data.decode_u32(1), data.decode_u32(5))
-		0x32: # Appearance: char_id(u32) race(u8) skin_color(u32, 0xRRGGBBAA) — requesting peer only, nothing for an unknown id
-			appearance_received.emit(data.decode_u32(1), data[5], Color.hex(data.decode_u32(6)))
+		0x32: # Appearance: char_id(u32) race(u8) sex(u8) skin_color(u32, 0xRRGGBBAA) — requesting peer only, nothing for an unknown id
+			appearance_received.emit(data.decode_u32(1), data[5], data[6], Color.hex(data.decode_u32(7)))
 		0x2A: # AutoActionState: on(u8) — owning peer only, whenever auto action starts or stops
 			auto_action_changed.emit(data[1] != 0)
 		0x33: # SkillUp: skill(u8, SkillId) level(u8) — this peer only; hud.gd words it
 			skill_up.emit(data[1], data[2])
+		0x34: # TalentUp: node_id(u8) level(u8) — this peer only; hud.gd words it
+			talent_up.emit(data[1], data[2])
 
 # SpawnUnit record at `o`: net_id(u32) unit_type(u8) variant(u8) x y z (f32×3) anim_state(u8) radius(f32) height(f32)
 func _emit_unit_spawned(data: PackedByteArray, o: int) -> void:

@@ -13,13 +13,20 @@ extends RefCounted
 # existing characters' learned talents.
 const DEFAULT_PATH := "res://talents.json"
 
-# Each entry: { id, key, name, tier, tags: Array[String], prereq: Requirement dict, description }
+# Each entry: { id, key, name, tier, tags: Array[String], prereq: Requirement dict,
+#   gate_skill: int (Protocol.SKILL_NAMES index, -1 = ungated), gate_min: int,
+#   rank_ratio: int (the Nth skill point needs the gate skill at
+#   gate_min + rank_ratio × (N-1); no limit on points), per_point / per_level:
+#   Array of {stat, op, value} (added per skill point / per talent level past 1),
+#   unlock_kill: String
+#   ("" = known from the start), description }
 # Requirement dict shapes:
 #   {"type": "none"}
 #   {"type": "has", "node": int}
 #   {"type": "and"/"or", "children": Array[Requirement]}
 #   {"type": "sum", "group": String, "threshold": int}
 #   {"type": "stat", "name": String, "threshold": int}
+#   {"type": "skill", "skill": int (SKILL_NAMES index), "threshold": int}
 var talents: Array = []
 var by_id: Dictionary = {}  # node_id -> talent dict
 
@@ -53,7 +60,13 @@ func load(path: String = DEFAULT_PATH) -> bool:
 			"tier": int(row.tier),
 			"tags": row.get("tags", []),
 			"prereq": _parse_requires(row.get("requires"), key_to_id),
+			"gate_skill": -1,
+			"gate_min": 0,
+			"rank_ratio": int(row.get("rank_ratio", 2)),
+			"unlock_kill": "",
 			"bonus": row.get("bonus", []),      # Array of {stat, op, value} — gameplay is server-authoritative
+			"per_point": row.get("per_point", []),  # same shape, added once per skill point spent in it
+			"per_level": row.get("per_level", []),  # same shape, added once per talent level past 1
 			"effects": row.get("effects", []),
 			"description": row.get("description", ""),
 			# Normalized 0..1 canvas position, set by dragging a node in the
@@ -63,6 +76,13 @@ func load(path: String = DEFAULT_PATH) -> bool:
 			"x": row.get("x"),
 			"y": row.get("y"),
 		}
+		var gate = row.get("skill")
+		if gate is Dictionary:
+			talent.gate_skill = skill_index(gate.get("name", ""))
+			talent.gate_min = int(gate.get("min", 0))
+		var unlock = row.get("unlock")
+		if unlock is Dictionary:
+			talent.unlock_kill = str(unlock.get("kill", ""))
 		talents.append(talent)
 		by_id[node_id] = talent
 
@@ -103,9 +123,20 @@ func _parse_requires(node, key_to_id: Dictionary) -> Dictionary:
 		if node.has("stat"):
 			var st: Dictionary = node["stat"]
 			return { "type": "stat", "name": st.name, "threshold": int(st.at_least) }
+		if node.has("skill"):
+			var sk: Dictionary = node["skill"]
+			return { "type": "skill", "skill": skill_index(sk.name), "threshold": int(sk.at_least) }
 
 	push_error("TalentTree: malformed requires node: " + str(node))
 	return { "type": "none" }
+
+
+# A skills.json id ("fighting") as its Protocol.SKILL_NAMES index, -1 if unknown.
+static func skill_index(skill_name: String) -> int:
+	for i in Protocol.SKILL_NAMES.size():
+		if Protocol.SKILL_NAMES[i].to_lower() == skill_name.to_lower():
+			return i
+	return -1
 
 
 # All node ids referenced anywhere in a requirement tree (dedup'd) — what a
@@ -124,6 +155,7 @@ func _collect_prereq_nodes(req: Dictionary, seen: Dictionary) -> void:
 				_collect_prereq_nodes(c, seen)
 
 
+# `learned`: node_id -> skill points in it (only its keys matter here).
 func requirement_met(req: Dictionary, learned: Dictionary) -> bool:
 	match req.type:
 		"none":
@@ -146,8 +178,20 @@ func requirement_met(req: Dictionary, learned: Dictionary) -> bool:
 				if req.group in t.tags and learned.has(t.id):
 					count += 1
 			return count >= req.threshold
-		"stat":
-			# Client doesn't track character stats — the server enforces this
-			# one when the learn request arrives.
+		"stat", "skill":
+			# Client doesn't track character stats or skill levels — the
+			# server enforces these when the learn request arrives.
 			return true
 	return false
+
+
+# A bonus list as text: [{op "+", stat "armor", value 0.4}, {op "increased",
+# stat "fire_damage", value 1}] -> "+0.4 armor, +1% fire damage".
+static func bonus_text(bonuses: Array) -> String:
+	var parts: Array = []
+	for b in bonuses:
+		var v := float(b.get("value", 0))
+		var value := str(int(v)) if v == roundf(v) else String.num(v, 3)
+		var stat: String = str(b.get("stat", "")).replace("_", " ")
+		parts.append(("+%s%% %s" if b.get("op") == "increased" else "+%s %s") % [value, stat])
+	return ", ".join(parts)

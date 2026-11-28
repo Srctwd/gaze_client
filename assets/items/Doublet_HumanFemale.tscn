@@ -1,0 +1,18 @@
+[gd_scene format=3 uid="uid://bvsswqosaxuky"]
+
+[ext_resource type="PackedScene" uid="uid://cqxq2v0iir2d2" path="res://assets/meshes/FemaleDoublet.glb" id="1_doublet"]
+
+[node name="Doublet_HumanFemale" unique_id=2128210041 instance=ExtResource("1_doublet")]
+
+[node name="Skeleton3D" parent="Armature" parent_id_path=PackedInt32Array(176553512) index="0" unique_id=1540226802]
+bones/6/rotation = Quaternion(-0.06978331, -0.05490561, -0.6680772, 0.73877513)
+bones/9/rotation = Quaternion(-2.6692549e-08, 2.6692547e-08, 0.7071068, 0.7071068)
+bones/10/rotation = Quaternion(-0.06981519, 0.05486504, 0.6676476, 0.7391633)
+bones/11/rotation = Quaternion(0.19538978, -0.0010438971, -0.03623766, 0.98005545)
+bones/13/rotation = Quaternion(0.627236, 0.32645822, 0.32645822, -0.627236)
+bones/14/rotation = Quaternion(-0.7014343, -2.6813336e-08, 2.6714908e-08, 0.7127341)
+bones/15/rotation = Quaternion(-0.007979715, 0.00040827534, 0.051096667, 0.99866176)
+bones/16/rotation = Quaternion(0.0015963854, -0.0015313025, -0.6923169, 0.7215903)
+bones/18/rotation = Quaternion(-0.7014343, 2.6976654e-08, -2.6548962e-08, 0.7127341)
+bones/19/rotation = Quaternion(-0.007979713, -0.00040828198, -0.051096674, 0.99866176)
+bones/20/rotation = Quaternion(0.0015963822, 0.0015312965, 0.6923169, 0.7215903)

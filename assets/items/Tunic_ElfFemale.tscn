@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://jdui3kopc67q" path="res://assets/items/Tunic_HumanFemale.tscn" id="1_tunic"]
+
+[node name="Tunic_ElfFemale" instance=ExtResource("1_tunic")]

@@ -1,5 +1,5 @@
 # Stylised (Genshin-like) grass on the terrain's tileable_grass ground: tufts
-# of blades cut from res://assets/meshes/grass01.glb, scattered over every
+# of blades cut from res://assets/meshes/grass04.glb, scattered over every
 # cell whose ground texture is tileable_grass (the default unpainted ground or
 # a painted tileable_grass cell) and drawn as MultiMeshes with grass.gdshader:
 # root colour = the ground under it, so blades grow out of the terrain
@@ -10,7 +10,7 @@
 # nodes are made on the main thread (make_nodes). Blades shrink into the
 # ground with distance (shader) and each patch has a sparser far LOD.
 
-const _SOURCE_SCENE := "res://assets/meshes/grass01.glb"
+const _SOURCE_SCENE := "res://assets/meshes/grass04.glb"
 const _GROUND_TEX   = preload("res://assets/textures/tileable_grass.png")
 const _SHADER       = preload("res://world/grass.gdshader")
 
@@ -19,7 +19,7 @@ const GRASS_TEXTURE_KEY := "tileable_grass"
 
 const HEIGHT        := 0.55   # metres, tallest blade of a tuft at scale 1
 const HEIGHT_JITTER := 0.30   # ± fraction
-const SPACING       := 0.75   # metres between tufts (jittered grid)
+const SPACING       := 1.125  # metres between tufts (jittered grid); grass04 tufts are 1.5× grass02’s footprint
 const JITTER        := 0.45   # fraction of SPACING
 const PATCH         := 8.0    # metres per MultiMesh patch side
 # Cut a disk of blades from the middle of the source clump (fraction of its
@@ -29,7 +29,7 @@ const KEEP_NEAR     := 0.15
 const KEEP_FAR      := 0.05
 # The source blades lean far over; scale each one's sideways reach from its
 # root by this for the more upright stylised look.
-const LEAN          := 0.55
+const LEAN          := 1
 const NEAR_END      := 16.0   # patch-centre distance where the far LOD takes over
 const FADE_START    := 22.0   # blades start sinking into the ground
 const FADE_END      := 32.0
@@ -204,13 +204,13 @@ static func _make_material(blade_tex: Texture2D) -> ShaderMaterial:
 # heights, `cells` = its painted-cell bytes (empty = all default ground),
 # `is_grass[k]` = whether cell value k is tileable_grass, `tiles[k]` /
 # `tinted[k]` = how the terrain draws that ground (so the blade roots match
-# it), `boxes`/`pillars`/`water` = world.bin geometry as world_data.gd holds
+# it), `boxes`/`water` = world.bin geometry as world_data.gd holds
 # it, `ground_at` = Callable(x, z) -> terrain height (for box bases).
 # Returns [{center: Vector3, near: PackedFloat32Array, far: …, count}] —
 # one entry per non-empty patch, MultiMesh buffers relative to `center`.
 static func build_chunk(origin: Vector3, chunk_cells: int, cell_size: float, h1: Array,
 		cells: PackedByteArray, is_grass: PackedByteArray, tiles: PackedFloat32Array,
-		tinted: PackedByteArray, boxes: Array, pillars: Array, water: Array,
+		tinted: PackedByteArray, boxes: Array, water: Array,
 		ground_at: Callable, seed_: int) -> Array:
 	var size := chunk_cells * cell_size
 	var stride := chunk_cells + 1
@@ -228,11 +228,6 @@ static func build_chunk(origin: Vector3, chunk_cells: int, cell_size: float, h1:
 		var bottom := base + (wb.get("y_offset", 0.0) as float)
 		near_boxes.append({ "x": wb.x, "z": wb.z, "hx": wb.half_x, "hz": wb.half_z,
 			"rot": wb.rot_y, "bottom": bottom, "top": bottom + (wb.height as float) })
-	var near_pillars := []
-	for p in pillars:
-		if p.x + p.radius >= origin.x and p.x - p.radius <= origin.x + size \
-				and p.z + p.radius >= origin.z and p.z - p.radius <= origin.z + size:
-			near_pillars.append(p)
 
 	var per_side := int(round(PATCH / SPACING))
 	var patches := {}   # Vector2i -> [Transform3D, custom Color] pairs
@@ -263,7 +258,7 @@ static func build_chunk(origin: Vector3, chunk_cells: int, cell_size: float, h1:
 			var y := lerpf(lerpf(i00, i10, fx), lerpf(i01, i11, fx), fz)
 			var wx := origin.x + lx
 			var wz := origin.z + lz
-			if _blocked(wx, y, wz, near_boxes, near_pillars, water): continue
+			if _blocked(wx, y, wz, near_boxes, water): continue
 			var b := Basis(Vector3.UP, yaw).scaled(Vector3(HEIGHT * ws, HEIGHT * hs, HEIGHT * ws))
 			var key := Vector2i(mini(tx / per_side, 999), mini(tz / per_side, 999))
 			if not patches.has(key): patches[key] = []
@@ -295,14 +290,11 @@ static func build_chunk(origin: Vector3, chunk_cells: int, cell_size: float, h1:
 	return out
 
 
-static func _blocked(x: float, y: float, z: float, boxes: Array, pillars: Array, water: Array) -> bool:
+static func _blocked(x: float, y: float, z: float, boxes: Array, water: Array) -> bool:
 	for wb in boxes:
 		if wb.bottom > y + BOX_ABOVE or wb.top < y - BOX_BELOW: continue
 		var local := Vector2(x - (wb.x as float), z - (wb.z as float)).rotated(wb.rot as float)
 		if absf(local.x) <= (wb.hx as float) + 0.1 and absf(local.y) <= (wb.hz as float) + 0.1:
-			return true
-	for p in pillars:
-		if Vector2(x - (p.x as float), z - (p.z as float)).length() <= (p.radius as float) + 0.15:
 			return true
 	for wr in water:
 		var hw := (wr.width as float) * 0.5

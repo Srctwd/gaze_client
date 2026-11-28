@@ -1,0 +1,8 @@
+[gd_scene format=3 uid="uid://jdui3kopc67q"]
+
+[ext_resource type="PackedScene" uid="uid://d0nbu3xxd4n2u" path="res://assets/meshes/TunicFemale.glb" id="1_tunic"]
+[ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_prefab"]
+
+[node name="Tunic_HumanFemale" unique_id=347328534 instance=ExtResource("1_tunic")]
+script = ExtResource("2_prefab")
+covers = Array[StringName]([&"torso"])

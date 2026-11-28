@@ -21,10 +21,13 @@ func _on_spawned(net_id: int, def_id: int, quantity: int, pos: Vector3, contents
 	var prefab: PackedScene = Protocol.get_item_prefab(item_name)
 	if prefab == null:
 		return
-	var node := prefab.instantiate() as Node3D
-	node.position = pos
-	get_parent().add_child(node)
-	_items[net_id] = node
+	# Reference size, resting on its FloorGrip marker if it has one (how it
+	# lies on the ground), else on its own origin.
+	var spot := Node3D.new()
+	spot.position = pos
+	get_parent().add_child(spot)
+	ItemPlacement.place(prefab, spot, [&"FloorGrip"])
+	_items[net_id] = spot
 
 func _on_destroyed(net_id: int) -> void:
 	if _items.has(net_id):

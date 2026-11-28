@@ -5,6 +5,9 @@ signal player_head_moved(pos: Vector3)
 signal player_body_changed(radius: float, height: float)
 # A player's model went in (or was replaced): equipment.gd puts the items back on it.
 signal body_model_changed(net_id: int)
+# A unit's server body was resized (UnitSize, e.g. Wild Growth): equipment.gd
+# re-places its gear, which is sized by body_height.
+signal body_size_changed(net_id: int)
 
 var entities:  Dictionary = {}  # net_id (int) -> StaticBody3D
 var _xp_orbs:  Array     = []  # {node: GPUParticles3D, target_id: int}
@@ -112,6 +115,7 @@ const _NPC_SPEECH_COLOR      := Color.YELLOW
 const _CHEST_SPEECH_COLOR    := Color.WHITE  # a chest "speaking", e.g. "Not enough room", or your own unit, e.g. "You are full."
 const _NPC_HIGHLIGHT_COLOR   := Color(0.55, 0.8, 1.0)  # lightish blue
 const _NPC_SPEECH_FONT_SIZE  := 16
+const _OWN_SPEECH_FP_Y       := 0.35  # first person: own speech's screen height (share from the top), above the crosshair
 const _NPC_SPEECH_OUTLINE    := 3  # at _NPC_SPEECH_FONT_SIZE
 # Speech from anything but a player sits in the world: from the camera to the
 # unit's body edge, every _NPC_SPEECH_BAND meters drops the font by
@@ -132,6 +136,7 @@ var _npc_labels:  Dictionary = {}  # net_id (int) -> RichTextLabel
 var _npc_offsets: Dictionary = {}  # net_id (int) -> Vector3, world-space offset above the body
 var _npc_active:  Dictionary = {}  # net_id (int) -> bool, true while the reply hasn't timed out yet
 var _npc_timers:  Dictionary = {}  # net_id (int) -> Timer
+var _npc_anchors: Dictionary = {}  # net_id (int) -> Node3D, a floor item speaking (see say)
 
 var _skins:       Dictionary = {}  # net_id (int) -> SkinTint, players' bodies
 # net_id (int) -> {race, color}, from Appearances (kept until the unit leaves).
@@ -186,9 +191,9 @@ func _ready() -> void:
 	_mesh_by_type[Protocol.UNIT_DEMON]     = load("res://assets/monsters/low_poly_demon_man_v_3.tscn")
 	_mesh_by_type[Protocol.UNIT_RAT]       = load("res://assets/monsters/Rat.tscn")
 	_mesh_by_type[Protocol.UNIT_CAVE_RAT]  = load("res://assets/monsters/CaveRat.tscn")
-	_mesh_by_type[Protocol.UNIT_NPC]       = load("res://assets/monsters/Human2.tscn")   # placeholder for every NPC
 	_mesh_by_type[Protocol.UNIT_VALKYRIE]  = load("res://assets/monsters/Valkyrie.tscn")
-	_mesh_by_type[Protocol.UNIT_WITCH]     = _mesh_by_type[Protocol.UNIT_NPC]
+	_mesh_by_type[Protocol.UNIT_WITCH]     = Races.model(0, Races.FEMALE)   # a human woman
+	# UNIT_NPC: by race and sex, from its variant (_npc_scene)
 	_mesh_by_type[Protocol.UNIT_CHEST]     = load("res://assets/props/Chest.tscn")
 	_mesh_by_type[Protocol.UNIT_BERRY_BUSH] = load("res://assets/props/BerryBush.tscn")
 	_slime_scenes = [
@@ -203,12 +208,14 @@ func _ready() -> void:
 	Network.unit_destroyed.connect(_on_unit_destroyed)
 	Network.unit_resized.connect(set_body_size)
 	Network.xp_gained.connect(_on_xp_gained)
-	Network.level_up.connect(_on_level_up)
 	Network.action_ok.connect(_on_action_ok)
 	Network.action_windup.connect(_on_action_windup)
 	Network.free_aim_shot.connect(_on_free_aim_shot)
 	Appearances.appearance_known.connect(set_appearance)
 	Network.npc_speech.connect(_on_npc_speech)
+	Network.floor_item_destroyed.connect(func(net_id: int) -> void:
+		if _npc_anchors.has(net_id):
+			_forget_speech(net_id))
 	Network.chest_result.connect(_on_chest_result)
 	Network.login_ok.connect(func(_id: int): opened_chests.clear())
 	GameState.first_person_changed.connect(set_first_person)
@@ -230,12 +237,7 @@ func _on_unit_destroyed(net_id: int) -> void:
 		_swing_impacts.erase(net_id)
 		_winding_up.erase(net_id)
 		_pitch_tilts.erase(net_id)
-		if _npc_labels.has(net_id):
-			_npc_labels[net_id].queue_free()  # also frees its child Timer, see _on_npc_speech
-		_npc_labels.erase(net_id)
-		_npc_offsets.erase(net_id)
-		_npc_active.erase(net_id)
-		_npc_timers.erase(net_id)
+		_forget_speech(net_id)
 		chests.erase(net_id)
 		_chest_anims.erase(net_id)
 		starlights.erase(net_id)
@@ -247,7 +249,19 @@ func _on_unit_destroyed(net_id: int) -> void:
 func _on_npc_speech(npc_net_id: int, _target_player_net_id: int, text: String) -> void:
 	if not entities.has(npc_net_id):
 		return
-	var label := _npc_labels.get(npc_net_id) as RichTextLabel
+	var color := _CHEST_SPEECH_COLOR if chests.has(npc_net_id) or bushes.has(npc_net_id) \
+		or npc_net_id == GameState.player_net_id else _NPC_SPEECH_COLOR
+	say(npc_net_id, text, color)
+
+# Shows `text` in a speech bubble over unit `net_id` — or, given an `anchor`
+# (a floor item's node, keyed by its own net_id), over that node at `height`
+# meters. Same label, timeout and distance sizing as NPC speech.
+func say(net_id: int, text: String, color: Color, anchor: Node3D = null, height := 0.0, duration := _NPC_SPEECH_HIDE_DELAY) -> void:
+	if anchor != null:
+		_npc_anchors[net_id] = anchor
+	elif not entities.has(net_id):
+		return
+	var label := _npc_labels.get(net_id) as RichTextLabel
 	if label == null:
 		label = RichTextLabel.new()
 		label.bbcode_enabled = true
@@ -257,28 +271,41 @@ func _on_npc_speech(npc_net_id: int, _target_player_net_id: int, text: String) -
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		label.add_theme_font_size_override("normal_font_size", _NPC_SPEECH_FONT_SIZE)
-		label.add_theme_color_override("default_color",
-			_CHEST_SPEECH_COLOR if chests.has(npc_net_id) or bushes.has(npc_net_id) or npc_net_id == GameState.player_net_id else _NPC_SPEECH_COLOR)
 		label.add_theme_constant_override("outline_size", _NPC_SPEECH_OUTLINE)
 		label.add_theme_color_override("font_outline_color", Color.BLACK)
 		label.visible = false
 		_npc_speech_canvas.add_child(label)
-		_npc_labels[npc_net_id] = label
+		_npc_labels[net_id] = label
 
 		var timer := Timer.new()
 		timer.one_shot = true
 		timer.wait_time = _NPC_SPEECH_HIDE_DELAY
-		timer.timeout.connect(func(): _npc_active[npc_net_id] = false)
+		timer.timeout.connect(func(): _npc_active[net_id] = false)
 		label.add_child(timer)
-		_npc_timers[npc_net_id] = timer
+		_npc_timers[net_id] = timer
 
-	var dims: Vector2 = _body_dims.get(npc_net_id, _DEFAULT_BODY)
-	_npc_offsets[npc_net_id] = Vector3(randf_range(-_NPC_SPEECH_JITTER, _NPC_SPEECH_JITTER),
-		(dims.x + dims.y) * _NPC_SPEECH_HEIGHT + randf_range(-_NPC_SPEECH_JITTER, _NPC_SPEECH_JITTER), 0.0)
+	# Set every time: one unit can speak in several colors (your own unit's
+	# white "You are full." and a green Look).
+	label.add_theme_color_override("default_color", color)
+	var jitter := Vector2(randf_range(-_NPC_SPEECH_JITTER, _NPC_SPEECH_JITTER), randf_range(-_NPC_SPEECH_JITTER, _NPC_SPEECH_JITTER))
+	if anchor != null:
+		_npc_offsets[net_id] = Vector3(0.0, height, 0.0)
+	else:
+		var dims: Vector2 = _body_dims.get(net_id, _DEFAULT_BODY)
+		_npc_offsets[net_id] = Vector3(jitter.x, (dims.x + dims.y) * _NPC_SPEECH_HEIGHT + jitter.y, 0.0)
 	label.text = Protocol.text_to_bbcode(text, _NPC_HIGHLIGHT_COLOR)
 	label.reset_size()
-	_npc_active[npc_net_id] = true
-	(_npc_timers[npc_net_id] as Timer).start()
+	_npc_active[net_id] = true
+	(_npc_timers[net_id] as Timer).start(duration)
+
+func _forget_speech(net_id: int) -> void:
+	if _npc_labels.has(net_id):
+		_npc_labels[net_id].queue_free()  # also frees its child Timer, see say
+	_npc_labels.erase(net_id)
+	_npc_offsets.erase(net_id)
+	_npc_active.erase(net_id)
+	_npc_timers.erase(net_id)
+	_npc_anchors.erase(net_id)
 
 # Screen-projects each active NPC label to sit above wherever its body
 # currently is, and hides it while its NPC is behind the camera (unproject
@@ -286,9 +313,20 @@ func _on_npc_speech(npc_net_id: int, _target_player_net_id: int, text: String) -
 func _update_npc_speech_labels() -> void:
 	for npc_id: int in _npc_labels:
 		var label: RichTextLabel = _npc_labels[npc_id]
-		var body: Node3D = entities.get(npc_id)
+		var body: Node3D = _npc_anchors.get(npc_id, entities.get(npc_id))
 		if body == null or not _npc_active.get(npc_id, false):
 			label.visible = false
+			continue
+		# Our own unit in first person: the camera is in its head, so "above
+		# the body" is behind/over the camera — pin it above the crosshair.
+		if npc_id == GameState.player_net_id and GameState.first_person:
+			label.visible = true
+			if label.get_theme_font_size("normal_font_size") != _NPC_SPEECH_FONT_SIZE:
+				label.add_theme_font_size_override("normal_font_size", _NPC_SPEECH_FONT_SIZE)
+				label.add_theme_constant_override("outline_size", _NPC_SPEECH_OUTLINE)
+				label.reset_size()
+			var screen := get_viewport().get_visible_rect().size
+			label.position = Vector2(screen.x * 0.5, screen.y * _OWN_SPEECH_FP_Y) - label.size * 0.5
 			continue
 		var world_pos: Vector3 = body.global_position + (_npc_offsets[npc_id] as Vector3)
 		if _npc_speech_camera.is_position_behind(world_pos):
@@ -363,20 +401,6 @@ func _process(delta: float) -> void:
 		orb.global_position += to_target.normalized() * d.speed * delta
 		i -= 1
 
-func _on_level_up(net_id: int, _new_level: int) -> void:
-	if not entities.has(net_id):
-		return
-	var body: Node3D = entities[net_id]
-	var light := OmniLight3D.new()
-	light.light_color = Color(0.9, 0.85, 1.0)
-	light.light_energy = 12.0
-	light.omni_range = 8.0
-	light.shadow_enabled = false
-	body.add_child(light)
-	var tween := light.create_tween()
-	tween.tween_property(light, "light_energy", 0.0, 2.0).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-	tween.tween_callback(light.queue_free)
-
 func _on_xp_gained(monster_net_id: int, player_ids: Array) -> void:
 	if not entities.has(monster_net_id):
 		return
@@ -411,7 +435,38 @@ func set_first_person(fp: bool) -> void:
 	if entities.has(GameState.player_net_id):
 		var body := entities[GameState.player_net_id] as StaticBody3D
 		for mi in body.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).visible = not fp
+			_show_body_mesh(mi as MeshInstance3D, fp)
+
+const _COVERED_META := &"covered"
+
+# A mesh on a player's body is drawn unless we're in first person (our own
+# body) or worn gear covers it (set_covered_body_parts) — the one place either
+# rule is applied, so neither undoes the other.
+func _show_body_mesh(mi: MeshInstance3D, fp: bool) -> void:
+	mi.visible = not fp and not mi.get_meta(_COVERED_META, false)
+
+## Hides the race model's meshes whose `body_part` metadata is a key of
+## `parts` (e.g. the torso under a tunic that brings its own skin) and shows
+## the rest — equipment.gd, from the worn prefabs' ItemPrefab.covers.
+func set_covered_body_parts(net_id: int, parts: Dictionary) -> void:
+	var model := _fit_models.get(net_id) as Node3D
+	if model == null:
+		return
+	var fp := GameState.first_person and net_id == GameState.player_net_id
+	for mi: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mi.has_meta(&"body_part"):
+			mi.set_meta(_COVERED_META, parts.has(mi.get_meta(&"body_part")))
+			_show_body_mesh(mi, fp)
+
+## A worn mesh's own skin (its `Skin` surfaces) takes the body's skin colour.
+func tint_worn_skin(net_id: int, mi: MeshInstance3D) -> void:
+	if _skins.has(net_id):
+		_skins[net_id].add_worn(mi)
+
+## Before a mesh given to tint_worn_skin is taken off.
+func untint_worn_skin(net_id: int, mi: MeshInstance3D) -> void:
+	if _skins.has(net_id):
+		_skins[net_id].remove_worn(mi)
 
 func _on_unit_spawned(net_id: int, unit_type: int, variant: int, pos: Vector3, _anim_state: int, radius: float, height: float) -> void:
 	if entities.has(net_id):   # built from an earlier UnitPos, at the default size
@@ -503,6 +558,8 @@ func _make_body(net_id: int, unit_type: int, variant: int = 0) -> StaticBody3D:
 	var scene: PackedScene
 	if unit_type == Protocol.UNIT_SLIME:
 		scene = _slime_scenes[(variant >> 6) & 0x3]
+	elif unit_type == Protocol.UNIT_NPC:
+		scene = _npc_scene(variant)
 	else:
 		scene = _mesh_by_type.get(unit_type, null)
 	if scene == null:
@@ -522,10 +579,16 @@ func _make_body(net_id: int, unit_type: int, variant: int = 0) -> StaticBody3D:
 		body.add_child(box_col)
 		body.set_meta("net_id", net_id)
 		return body
-	# Human2.tscn isn't authored at a body's size: fit it to the server's.
+	# Race bodies aren't authored at a body's size: fit them to the server's.
 	if unit_type == Protocol.UNIT_NPC or unit_type == Protocol.UNIT_WITCH:
 		_fit_models[net_id] = mesh_node
 	return _finish_body(net_id, body)
+
+# An NPC's variant is its look (npc.cpp spawn_npc): race id in bits 3-0
+# (15 = none, the default body), sex in bit 4.
+func _npc_scene(variant: int) -> PackedScene:
+	var race := variant & 0x0F
+	return Races.model(-1 if race == 0x0F else race, (variant >> 4) & 0x1)
 
 func _finish_body(net_id: int, body: StaticBody3D) -> StaticBody3D:
 	# The server's body (see _body_dims), sized by _apply_body_size.
@@ -537,14 +600,15 @@ func _finish_body(net_id: int, body: StaticBody3D) -> StaticBody3D:
 	_apply_body_size(net_id)
 	return body
 
-# A player unit's race and skin colour (Appearances), kept for a body that
-# isn't built yet. A changed race swaps the model; a changed colour retints.
-func set_appearance(net_id: int, race: int, color: Color) -> void:
+# A player unit's race, sex and skin colour (Appearances), kept for a body
+# that isn't built yet. A changed race or sex swaps the model; a changed
+# colour retints.
+func set_appearance(net_id: int, race: int, sex: int, color: Color) -> void:
 	var old: Dictionary = _appearances.get(net_id, {})
-	_appearances[net_id] = {race = race, color = color}
+	_appearances[net_id] = {race = race, sex = sex, color = color}
 	if not entities.has(net_id):
 		return
-	if _unmodeled.has(net_id) or old.get("race") != race:
+	if _unmodeled.has(net_id) or old.get("race") != race or old.get("sex") != sex:
 		_set_player_model(net_id)
 	elif _skins.has(net_id):
 		_skins[net_id].set_color(color)
@@ -573,13 +637,13 @@ func _set_player_model(net_id: int) -> void:
 	_swing_impacts.erase(net_id)
 	_pitch_tilts.erase(net_id)
 
-	var model := Races.model(look.race).instantiate() as Node3D
+	var model := Races.model(look.race, look.sex).instantiate() as Node3D
 	body.add_child(model)
 	_fit_models[net_id] = model
 	_unmodeled.erase(net_id)
 	if net_id == GameState.player_net_id:
 		for mi in model.find_children("*", "MeshInstance3D", true, false):
-			(mi as MeshInstance3D).visible = not GameState.first_person
+			_show_body_mesh(mi as MeshInstance3D, GameState.first_person)
 		_player_head = model.find_child("Head", true, false) as Node3D
 		_player_head_offset_valid = false
 	# Before equipment.gd attaches anything, so only the body itself is tinted.
@@ -594,6 +658,30 @@ func _set_player_model(net_id: int) -> void:
 func set_body_size(net_id: int, radius: float, height: float) -> void:
 	_body_dims[net_id] = Vector2(radius, height)
 	_apply_body_size(net_id)
+	if has_model(net_id):
+		body_size_changed.emit(net_id)
+
+# The scene name of a race body's model (e.g. "HumanFemale"), "" for a unit
+# without one — equipment.gd picks body-specific item prefabs by it.
+func body_model_name(net_id: int) -> String:
+	var model := _fit_models.get(net_id) as Node3D
+	if model == null:
+		return ""
+	return model.scene_file_path.get_file().get_basename()
+
+# The skeleton of a race body's model, null for a unit without one —
+# equipment.gd skins worn clothes onto it.
+func body_skeleton(net_id: int) -> Skeleton3D:
+	var model := _fit_models.get(net_id) as Node3D
+	if model == null:
+		return null
+	var found := model.find_children("*", "Skeleton3D", true, false)
+	return null if found.is_empty() else found[0] as Skeleton3D
+
+# A unit's drawn height (radius + height, what its model is fit to), in metres.
+func body_height(net_id: int) -> float:
+	var dims: Vector2 = _body_dims.get(net_id, _DEFAULT_BODY)
+	return dims.x + dims.y
 
 func _apply_body_size(net_id: int) -> void:
 	var dims: Vector2 = _body_dims.get(net_id, _DEFAULT_BODY)

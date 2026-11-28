@@ -1,9 +1,11 @@
 class_name EditorWorldData
 extends RefCounted
 
-const MAGIC    := 0x47574C39  # "GWL9" — GWL8 plus a pillar section (header gains pillar_offset)
-const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; no pillars
+const MAGIC    := 0x47574C41  # "GWLA" (v10) — GWL8 layout, each static object gains a u8 terrain layer
+const MAGIC_V9 := 0x47574C39  # "GWL9" — still loads; its pillar section is dropped, objects on layer 0
+const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; objects on layer 0
 const MAGIC_V7 := 0x47574C37  # "GWL7" — still loads; its biome material/spawner fields are skipped
+const SHEETS   := ["h1", "h2", "h3"]  # a static object's layer indexes this
 const RampMesh := preload("res://world/ramp_mesh.gd")
 
 # Chunk types. Caves store three terrain sheets (h1/h2/h3), everything else
@@ -30,12 +32,11 @@ var world_ox    : float = 0.0  # derived: origin_cx * chunk_cells * cell_size
 var world_oz    : float = 0.0
 
 var _chunks         : Array = []
-var _static_objects : Array = []
+var _static_objects : Array = []  # [{type, x, z, radius, height, layer}] — layer: sheet the base stands on (0 h1, 1 h2, 2 h3)
 var _water_rects    : Array = []  # {x, z, width, depth, y}
 var _biomes         : Array = []  # [{id, name, props[]}] — visual only (prop scatter)
 var _prop_types     : Array = []  # [String path, ...]
 var _prop_instances : Array = []  # [{type_idx, x, y, z, rot_y, sx, sy, sz}]
-var _pillars        : Array = []  # [{type, x, z, radius, height, y_offset}] — upright cylinders; base = terrain under the centre + y_offset
 var _walls          : Array = []  # [{type, x, z, half_x, half_z, rot_y, height, y_offset, low_height, openings[]}] — OBB wall colliders (low_height >= 0: a ramp, see world/ramp_mesh.gd)
 var _chunk_roots    : Array = []
 # h1/h2 vertex pairs that move together (cave entrances). Editor-only and
@@ -119,7 +120,6 @@ func create_new(cx: int, cz: int, cells: int, csize: float, base_h: float) -> vo
 	_prop_types.clear()
 	_prop_instances.clear()
 	_walls.clear()
-	_pillars.clear()
 	for _i in range(cx * cz):
 		var h1 := PackedFloat32Array()
 		h1.resize(count)
@@ -129,14 +129,14 @@ func create_new(cx: int, cz: int, cells: int, csize: float, base_h: float) -> vo
 
 
 var _box_offset: int = 0
-var _pillar_offset: int = 0  # GWL9 only; 0 = no pillar section
+var _object_layers: bool = false  # GWLA: each static object record ends with a u8 layer
 var _legacy_biomes: bool = false  # true while loading GWL7 — biome records carry material + spawner fields
 
-# Returns the static-object section offset, or -1 if the file isn't GWL7/GWL8/GWL9.
+# Returns the static-object section offset, or -1 if the file isn't GWL7/GWL8/GWL9/GWLA.
 func _load_header(f: FileAccess) -> int:
 	var magic := f.get_32()
-	if magic != MAGIC and magic != MAGIC_V8 and magic != MAGIC_V7:
-		push_error("EditorWorldData: unsupported world format — only GWL7/GWL8/GWL9 are supported")
+	if magic != MAGIC and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
+		push_error("EditorWorldData: unsupported world format — only GWL7/GWL8/GWL9/GWLA are supported")
 		return -1
 	_legacy_biomes = magic == MAGIC_V7
 	chunk_cells = f.get_32()
@@ -149,7 +149,8 @@ func _load_header(f: FileAccess) -> int:
 	_set_origin(ocx, ocz)
 	var static_offset := f.get_32()
 	_box_offset = f.get_32()
-	_pillar_offset = f.get_32() if magic == MAGIC else 0
+	if magic == MAGIC_V9: f.get_32()  # pillar_offset — pillars are gone
+	_object_layers = magic == MAGIC
 	return static_offset
 
 func load(path: String) -> bool:
@@ -197,7 +198,8 @@ func load(path: String) -> bool:
 		var oz_    := f.get_float()
 		var radius := f.get_float()
 		var height := f.get_float()
-		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height })
+		var layer  := f.get_8() if _object_layers else 0
+		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height, "layer": layer if layer <= 2 else 0 })
 
 	_water_rects.clear()
 	if not f.eof_reached():
@@ -256,13 +258,6 @@ func load(path: String) -> bool:
 			var openings := _read_wall_openings(f)
 			_walls.append({ "type": bt, "x": bx, "z": bz, "half_x": bhx, "half_z": bhz, "rot_y": bry, "height": bh, "y_offset": byo, "low_height": blow, "openings": openings })
 
-	_pillars.clear()
-	if _pillar_offset > 0:
-		f.seek(_pillar_offset)
-		for _pi in range(f.get_32()):
-			_pillars.append({ "type": f.get_8(), "x": f.get_float(), "z": f.get_float(),
-				"radius": f.get_float(), "height": f.get_float(), "y_offset": f.get_float() })
-
 	f.close()
 	_stitch_all_borders("h1")
 	_stitch_all_borders("h2")
@@ -294,8 +289,8 @@ func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dicti
 	var stride := chunk_cells + 1
 	var cells  := stride * stride
 
-	# header = 10 × 4 = 40 bytes (box_off, pillar_off); table = total × (u8 + u8 + u32) = total × 6
-	var cursor := 40 + total * 6
+	# header = 9 × 4 = 36 bytes; table = total × (u8 + u8 + u32) = total × 6
+	var cursor := 36 + total * 6
 	var offsets: Array[int] = []
 	for i in range(total):
 		offsets.append(cursor)
@@ -317,8 +312,6 @@ func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dicti
 	# once the actual box section's position is known.
 	var box_off_pos := f.get_position()
 	f.store_32(0)
-	var pillar_off_pos := f.get_position()  # patched by _write_pillars, same as box_off
-	f.store_32(0)
 
 	for i in range(total):
 		f.store_8(_chunks[i].type)
@@ -338,7 +331,6 @@ func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dicti
 	_write_static_type_table(f, _static_objects, object_type_defs)
 	_write_walls_section(f, _walls, box_off_pos)
 	_write_wall_type_table(f, _walls, wall_type_defs)
-	_write_pillars(f, _pillars, pillar_off_pos)
 
 	f.close()
 	return true
@@ -352,6 +344,7 @@ func _write_objects(f: FileAccess, objects: Array) -> void:
 		f.store_8(d["type"])
 		f.store_float(d["x"]); f.store_float(d["z"])
 		f.store_float(d["radius"]); f.store_float(d["height"])
+		f.store_8(d.get("layer", 0) as int)
 
 
 func _write_water_rects(f: FileAccess, rects: Array) -> void:
@@ -443,27 +436,10 @@ func _write_walls_section(f: FileAccess, walls: Array, box_off_pos: int) -> void
 	f.seek(end_pos)
 
 
-# Pillars (GWL9) — last in the file, located by the header's pillar_off, which
-# is patched in here. Per pillar: u8 type, f32 x, z, radius, height, y_offset.
-func _write_pillars(f: FileAccess, pillars: Array, pillar_off_pos: int) -> void:
-	var pillar_off := f.get_position()
-	f.store_32(pillars.size())
-	for p in pillars:
-		var d := p as Dictionary
-		f.store_8((d["type"] as int) & 0xFF)
-		f.store_float(d["x"] as float); f.store_float(d["z"] as float)
-		f.store_float(d["radius"] as float); f.store_float(d["height"] as float)
-		f.store_float(d.get("y_offset", 0.0) as float)
-	var end_pos := f.get_position()
-	f.seek(pillar_off_pos)
-	f.store_32(pillar_off)
-	f.seek(end_pos)
-
-
 # Wall-type table: type_id -> material path (.tres), so gaze_client can resolve a
 # material for each wall without a hardcoded id -> asset table of its own.
-# Same convention as the static-object type table above; sequential, read by
-# nothing (the pillar section after it is found by its own offset).
+# Same convention as the static-object type table above; sequential, and the
+# last section in the file.
 func _write_wall_type_table(f: FileAccess, walls: Array, wall_type_defs: Dictionary) -> void:
 	var used_wall_ids: Dictionary = {}
 	for w in walls:
@@ -576,35 +552,6 @@ func build_water_rect(d: Dictionary, parent: Node3D) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh     = plane
 	mi.position = Vector3(d.x as float, d.y as float, d.z as float)
-	parent.add_child(mi)
-
-
-# XZ footprint of a wall (its rotated box's bounding square), for AoiSet.
-static func pillar_footprint(d: Dictionary) -> Rect2:
-	var r := d.radius as float
-	return Rect2((d.x as float) - r, (d.z as float) - r, r * 2.0, r * 2.0)
-
-
-# Cylinder sides of every pillar — gaze_client's world/world_data.gd matches it.
-const PILLAR_SIDES := 12
-
-# A pillar as gaze_client draws it: a cylinder in its wall type's material
-# (type is a wall type id) from the terrain under its centre + y_offset, up by height.
-func build_pillar(d: Dictionary, parent: Node3D) -> void:
-	if _wall_fallback == null:
-		_wall_fallback = preload("res://world/world_shaders.gd").wall_mat()
-	var look: Dictionary = wall_looks.get(d.get("type", 0) as int, {})
-	var height := d.height as float
-	var cyl := CylinderMesh.new()
-	cyl.top_radius      = d.radius as float
-	cyl.bottom_radius   = d.radius as float
-	cyl.height          = height
-	cyl.radial_segments = PILLAR_SIDES
-	cyl.rings           = 1
-	var mi := MeshInstance3D.new()
-	mi.mesh = cyl
-	mi.material_override = look.get("mat", _wall_fallback)
-	mi.position = Vector3(d.x as float, _get_height_at(d.x as float, d.z as float) + (d.get("y_offset", 0.0) as float) + height * 0.5, d.z as float)
 	parent.add_child(mi)
 
 
@@ -789,16 +736,32 @@ func add_chunk_at(grid_cx: int, grid_cz: int) -> bool:
 	_stitch_all_borders("h1")
 	return true
 
-func add_static_object(type: int, x: float, z: float, radius: float, height: float) -> void:
-	_static_objects.append({ "type": type, "x": x, "z": z, "radius": radius, "height": height })
+func add_static_object(type: int, x: float, z: float, radius: float, height: float, layer: int = 0) -> void:
+	_static_objects.append({ "type": type, "x": x, "z": z, "radius": radius, "height": height, "layer": clampi(layer, 0, 2) })
 
-func add_pillar(type: int, x: float, z: float, radius: float, height: float, y_offset: float) -> void:
-	# A negative height hangs down from the base — stored as the same span
-	# with a positive height, as add_wall does.
-	if height < 0.0:
-		y_offset += height
-		height = -height
-	_pillars.append({ "type": type, "x": x, "z": z, "radius": radius, "height": height, "y_offset": y_offset })
+# Sheet (0 h1, 1 h2, 2 h3) whose height at (wx, wz) is nearest wy — the one a
+# placement ray hit there.
+func sheet_at(wx: float, wy: float, wz: float) -> int:
+	var best := 0
+	var best_d := INF
+	for n in range(3):
+		var h := get_layer_height_at(wx, wz, SHEETS[n])
+		if not is_nan(h) and absf(h - wy) < best_d:
+			best_d = absf(h - wy)
+			best = n
+	return best
+
+# Floor of sheet `layer` at (wx, wz), falling through a hole in it to the
+# first sheet under it — as the server's World::object_base / floor_on.
+func sheet_floor_at(wx: float, wz: float, layer: int) -> float:
+	for n in range(clampi(layer, 0, 2), 3):
+		var h := get_layer_height_at(wx, wz, SHEETS[n])
+		if not is_nan(h): return h
+	return 0.0
+
+# Base height of a static object: the floor of its layer under its centre.
+func object_base(d: Dictionary) -> float:
+	return sheet_floor_at(d.x as float, d.z as float, d.get("layer", 0) as int)
 
 func add_water_rect(x: float, z: float, width: float, depth: float, y: float,
                      is_waterfall: bool = false) -> void:
@@ -839,15 +802,19 @@ func remove_nearest_water_rect(wx: float, wz: float, max_dist: float) -> bool:
 	_water_rects.remove_at(best_i)
 	return true
 
-func remove_nearest_object(wx: float, wz: float, max_dist: float) -> bool:
+# Nearest by distance to each object's base, so a cave object and one on the
+# surface right above it are told apart by where the cursor hit.
+func remove_nearest_object(wx: float, wy: float, wz: float, max_dist: float) -> bool:
 	var best_i := -1
 	var best_d := max_dist * max_dist
 	for i in range(_static_objects.size()):
 		var obj := _static_objects[i] as Dictionary
 		var dx  := (obj.x as float) - wx
+		var dy  := object_base(obj) - wy
 		var dz  := (obj.z as float) - wz
-		if dx*dx + dz*dz < best_d:
-			best_d = dx*dx + dz*dz
+		var d2  := dx*dx + dy*dy + dz*dz
+		if d2 < best_d:
+			best_d = d2
 			best_i = i
 	if best_i < 0: return false
 	_static_objects.remove_at(best_i)
@@ -1028,7 +995,7 @@ func _get_height_at(wx: float, wz: float) -> float:
 func _spawn_static_objects() -> void:
 	for obj in _static_objects:
 		var d    := obj as Dictionary
-		var wy   := _get_height_at(d.x, d.z)
+		var wy   := object_base(d)
 		var mi   := MeshInstance3D.new()
 		var mat  := StandardMaterial3D.new()
 		if d.type == 0:
@@ -2550,7 +2517,7 @@ func import_from(source: EditorWorldData, offset_x: float, offset_z: float, laye
 			var nz := (d.z as float) + offset_z
 			var radius := d.radius as float
 			_remove_overlapping_objects(nx, nz, radius)
-			add_static_object(d.type as int, nx, nz, radius, d.height as float)
+			add_static_object(d.type as int, nx, nz, radius, d.height as float, d.get("layer", 0) as int)
 			imported.objects += 1
 
 	if layers.get("walls", false):
@@ -2563,13 +2530,6 @@ func import_from(source: EditorWorldData, offset_x: float, offset_z: float, laye
 				d.rot_y as float, d.height as float, d.get("y_offset", 0.0) as float,
 				(d.get("openings", []) as Array).duplicate())
 			imported.walls += 1
-
-	if layers.get("walls", false):  # pillars come along with the walls
-		for p in source._pillars:
-			var d := (p as Dictionary).duplicate()
-			d.x = (d.x as float) + offset_x
-			d.z = (d.z as float) + offset_z
-			_pillars.append(d)
 
 	if layers.get("water", false):
 		for wr in source._water_rects:

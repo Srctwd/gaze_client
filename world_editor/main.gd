@@ -78,7 +78,6 @@ var _current_tool: PlaceTool   # the tool that got update() last frame — deact
 var _walls_aoi:      AoiSet
 var _water_aoi:      AoiSet
 var _objects_aoi:    AoiSet
-var _pillars_aoi:    AoiSet
 var _brush_mesh:     ImmediateMesh
 # Right side panel: a dropdown (Menu, Terrain, Objects, ...) over the chosen
 # page. Esc shows / hides it; see _sync_side_panel.
@@ -179,10 +178,6 @@ func _ready() -> void:
 		func(): return _wd._static_objects if _wd != null else [],
 		func(d): return Rect2((d.x as float) - (d.radius as float), (d.z as float) - (d.radius as float), (d.radius as float) * 2.0, (d.radius as float) * 2.0),
 		_build_object)
-	_pillars_aoi = _make_aoi(
-		func(): return _wd._pillars if _wd != null else [],
-		EditorWorldData.pillar_footprint,
-		func(d, _i, holder): _wd.build_pillar(d, holder))
 
 	_brush_mesh = ImmediateMesh.new()
 	_brush_mat  = StandardMaterial3D.new()
@@ -1170,7 +1165,6 @@ func _spawn_world() -> void:
 	_rebuild_walls()
 	_rebuild_water()
 	_rebuild_objects()
-	_rebuild_pillars()
 
 
 func _rebuild_water() -> void:
@@ -1178,9 +1172,6 @@ func _rebuild_water() -> void:
 
 func _rebuild_walls() -> void:
 	_walls_aoi.invalidate()
-
-func _rebuild_pillars() -> void:
-	_pillars_aoi.invalidate()
 
 
 # ── Object type table (data-driven — see the `object_types` file at the repo
@@ -1316,8 +1307,7 @@ func _build_object(d: Dictionary, _i: int, holder: Node3D) -> void:
 	if node == null: return
 	var scale_ratio     := (_object_type_defs[id] as Dictionary).get("scale_ratio", 1.0) as float
 	var collision_ratio := (_object_type_defs[id] as Dictionary).get("collision_ratio", 1.0) as float
-	var wy := _wd._get_height_at(d.x, d.z)
-	node.position = Vector3(d.x, wy, d.z)
+	node.position = Vector3(d.x, _wd.object_base(d), d.z)
 	# Same as gaze_client: the model scales with its collider
 	node.scale    = node.scale * ((d.radius as float) * collision_ratio / scale_ratio)
 	_disable_collision(node)
@@ -1352,7 +1342,7 @@ func _diff_tool(feature: String) -> PlaceTool:
 func _feature_snapshot(feature: String, like: Variant = null) -> Variant:
 	if _wd == null: return null
 	match feature:
-		"walls": return { "walls": _wd._walls.duplicate(true), "pillars": _wd._pillars.duplicate(true) }  # the Walls page edits both
+		"walls": return { "walls": _wd._walls.duplicate(true) }
 		"cells": return _wd.cells_snapshot()
 		"terrain": return _terrain_capture(like) if like != null else null
 	var t := _diff_tool(feature)
@@ -1361,11 +1351,9 @@ func _feature_snapshot(feature: String, like: Variant = null) -> Variant:
 func _feature_restore(feature: String, snapshot: Variant) -> void:
 	match feature:
 		"walls":
-			_wd._walls   = ((snapshot as Dictionary)["walls"] as Array).duplicate(true)
-			_wd._pillars = ((snapshot as Dictionary)["pillars"] as Array).duplicate(true)
+			_wd._walls = ((snapshot as Dictionary)["walls"] as Array).duplicate(true)
 			_wall_tool.on_walls_replaced()
 			_rebuild_walls()
-			_rebuild_pillars()
 		"cells":
 			_wd.cells_restore(snapshot)
 		"terrain":
