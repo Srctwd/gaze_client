@@ -259,11 +259,6 @@ def splash():
     body = lowpass(noise(d), sweep(3000, 500, d)) * env(d, 0.004, 0.13)
     return mix(body, bubbles(d, 25) * env(d, 0.05, 0.3), thud(70, 40, 0.15, click=0, body=0.5))
 
-def swim():
-    d = 0.4
-    stroke = lowpass(noise(d), sweep(700, 1800, d)) * swell(d, 0.4)
-    return mix(stroke, bubbles(d, 12) * 0.6)
-
 def climb(i):
     """A hand taking hold: a muffled thump and a little cloth rustle."""
     d = 0.16
@@ -281,7 +276,7 @@ if __name__ == "__main__":
         "hit_pierce": hit_pierce, "hit_rock": hit_rock, "hit_fire": hit_fire, "hit_magic": hit_magic,
         "block_armor": block_armor, "block_defend": block_defend,
         "monster_death": monster_death, "player_hurt": player_hurt,
-        "jump": jump, "land": land, "splash": splash, "swim": swim,
+        "jump": jump, "land": land, "splash": splash,
     }
     for name, make in sounds.items():
         save(name, make())

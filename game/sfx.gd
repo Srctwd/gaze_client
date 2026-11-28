@@ -7,7 +7,7 @@ extends Node
 #     hits (UnitHit — the attacker's weapon or projectile picks the sound via
 #     its prefab's `hit_sound`), deaths (DestroyUnit right after a hit or a kill)
 #   - movement, from every unit's UnitPos stream: footsteps on stone or grass,
-#     jump, land, splash into / strokes through water, climbing
+#     jump, land, splash into water, climbing
 # Volumes: Master plus the "SFX" and "Ambience" buses, saved in user://audio.cfg.
 
 const SOUND_DIR := "res://sounds/"
@@ -18,7 +18,6 @@ const POOL_SIZE   := 32
 const HEAR_RANGE  := 30.0   # max_distance of every player; units beyond it make no movement sounds
 const STEP_EVERY  := 0.38   # seconds between a walking player's footsteps
 const CLIMB_EVERY := 0.42
-const STROKE_EVERY := 0.85
 const STALE_POS   := 0.3    # no UnitPos for this long = standing still
 const BASE_DB     := -10.0  # every sound's baseline loudness, before TRIM and the volume sliders
 const DEATH_AFTER_HIT := 1.5  # a unit removed this soon after a hit died (vs. walked out of view)
@@ -29,13 +28,13 @@ const SOUNDS := {
 	"hit_default": 0, "hit_blunt": 0, "hit_slash": 0, "hit_pierce": 0, "hit_rock": 0,
 	"hit_fire": 0, "hit_magic": 0, "block_armor": 0, "block_defend": 0,
 	"monster_death": 0, "player_hurt": 0,
-	"jump": 0, "land": 0, "splash": 0, "swim": 0, "climb": 2,
+	"jump": 0, "land": 0, "splash": 0, "climb": 2,
 	"step_stone": 3, "step_grass": 3,
 }
 
 # Per-sound loudness trim (dB), for the ones that come out hot or thin.
 const TRIM := { "magic_cast": -4.0, "step_stone": -11.0, "step_grass": -9.0,
-	"swim": -4.0, "climb": -8.0, "jump": -6.0, "land": -3.0 }
+	"climb": -8.0, "jump": -6.0, "land": -3.0 }
 
 # Footstep pitch/volume by body size: rats patter, big monsters stomp.
 const _SMALL_UNITS := [Protocol.UNIT_RAT, Protocol.UNIT_CAVE_RAT, Protocol.UNIT_SNAKE, Protocol.UNIT_SLIME]
@@ -49,7 +48,7 @@ var _streams := {}   # file name -> AudioStream
 var _pool: Array[AudioStreamPlayer3D] = []
 var _next := 0
 
-# net_id -> {type, pos, radius, anim, moving, climbing, seen, step, climb, stroke, hit_at, killed}
+# net_id -> {type, pos, radius, anim, moving, climbing, seen, step, climb, hit_at, killed}
 var _units := {}
 var _mainhand := {}     # net_id -> item def id held
 var _last_attack := {}  # net_id -> "melee" | "ranged" | "fire" — what its next UnitHit came from
@@ -276,7 +275,7 @@ func _on_unit_spawned(net_id: int, unit_type: int, _variant: int, pos: Vector3, 
 func _new_unit(unit_type: int, pos: Vector3, anim_state: int, radius: float) -> Dictionary:
 	return { type = unit_type, pos = pos, radius = radius if radius > 0.0 else 0.4, anim = anim_state,
 		moving = false, climbing = false, seen = Time.get_ticks_msec(),
-		step = 0.0, climb = 0.0, stroke = 0.0, hit_at = -100000, killed = false }
+		step = 0.0, climb = 0.0, hit_at = -100000, killed = false }
 
 func _on_unit_pos(net_id: int, unit_type: int, _variant: int, pos: Vector3, _rot_y: float, _pitch: float, anim_state: int) -> void:
 	if unit_type in _SILENT_UNITS:
@@ -305,7 +304,6 @@ func _on_unit_pos(net_id: int, unit_type: int, _variant: int, pos: Vector3, _rot
 		u.step = STEP_EVERY * 0.5
 	elif prev != Protocol.ANIM_SWIM and anim_state == Protocol.ANIM_SWIM:
 		play_at("splash", feet, _body_db(u), _body_pitch(net_id, u))
-		u.stroke = STROKE_EVERY
 
 func _process(delta: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -321,11 +319,6 @@ func _process(delta: float) -> void:
 			if u.climb <= 0.0:
 				play_at("climb", u.pos, _body_db(u), _body_pitch(net_id, u))
 				u.climb = CLIMB_EVERY
-		elif u.anim == Protocol.ANIM_SWIM and u.moving:
-			u.stroke = float(u.stroke) - delta
-			if u.stroke <= 0.0:
-				play_at("swim", _feet(u), _body_db(u))
-				u.stroke = STROKE_EVERY
 		elif u.anim == Protocol.ANIM_GROUND and u.moving:
 			u.step = float(u.step) - delta
 			if u.step <= 0.0:
