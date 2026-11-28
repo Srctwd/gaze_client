@@ -15,6 +15,18 @@ const PROJECTION_TRIPLANAR := 2
 const CAVE_AMBIENT := 1.67
 
 
+const WATER_SURFACE_SHADER = preload("res://world/water.gdshader")
+static var _water_surface: ShaderMaterial
+
+# One material for every lake/sea/moat plane.
+static func water_surface_mat() -> ShaderMaterial:
+	if _water_surface == null:
+		_water_surface = ShaderMaterial.new()
+		_water_surface.shader = WATER_SURFACE_SHADER
+	return _water_surface
+
+
+# Waterfalls (and the world editor): flat PS2 water.
 static func water_mat() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = PS2_WATER_SHADER

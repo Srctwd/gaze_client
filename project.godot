@@ -132,3 +132,7 @@ ps2_subpixel={
 "type": "float",
 "value": 16.0
 }
+sky_sun_dir={
+"type": "vec3",
+"value": Vector3(0, 1, 0)
+}

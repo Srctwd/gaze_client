@@ -50,6 +50,7 @@ func _apply_sun(total_seconds: float) -> void:
 	var angle: float = (fmod(total_seconds, DAY) - 21600.0) / DAY * TAU
 	var sun_dir := Vector3(cos(angle), sin(angle), 0.0)
 	basis = Basis.looking_at(-sun_dir, Vector3(0, 0, 1))
+	RenderingServer.global_shader_parameter_set("sky_sun_dir", sun_dir)
 
 	# smoothstep (not a hard clamp) so sunrise/sunset fade in/out instead of
 	# popping the instant the sun crosses the horizon.
@@ -70,4 +71,11 @@ func _apply_moon(total_seconds: float) -> void:
 	var moon_dir     := Vector3(cos(angle), sin(angle), incl).normalized()
 
 	moon.basis = Basis.looking_at(-moon_dir, Vector3(0, 0, 1))
+	_sky_param("moon_dir", moon_dir)
 	_moon_mesh.position = moon_dir * SKY_DIST
+
+# world/sky.gdshader's moon_dir (main.tscn's sky material).
+func _sky_param(name: StringName, v: Vector3) -> void:
+	var mat := _env.sky.sky_material as ShaderMaterial if _env.sky != null else null
+	if mat != null:
+		mat.set_shader_parameter(name, v)

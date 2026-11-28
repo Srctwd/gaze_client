@@ -544,9 +544,10 @@ func spawn_static(parent: Node3D) -> void:
 		var plane := PlaneMesh.new()
 		var mi := MeshInstance3D.new()
 		plane.size = Vector2(wr.width as float, wr.depth as float)
-		plane.surface_set_material(0, water_mat)
+		plane.surface_set_material(0, WorldShaders.water_surface_mat())
 		mi.position = Vector3(wr.x as float, wr.y as float, wr.z as float)
 		mi.mesh     = _ps2_world_mesh(plane, mi.transform)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 
 	for pi_ in _prop_instances:

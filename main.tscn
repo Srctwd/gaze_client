@@ -10,8 +10,10 @@
 [ext_resource type="Script" uid="uid://bo4dreral1k5e" path="res://game/targeting.gd" id="TargetingScript"]
 [ext_resource type="Script" uid="uid://c1a1epmvwr04f" path="res://world/terrain.gd" id="TerrainScript"]
 [ext_resource type="Script" path="res://game/chat_input.gd" id="ChatInputScript"]
+[ext_resource type="Shader" path="res://world/sky.gdshader" id="SkyShader"]
 
-[sub_resource type="PhysicalSkyMaterial" id="4"]
+[sub_resource type="ShaderMaterial" id="4"]
+shader = ExtResource("SkyShader")
 
 [sub_resource type="Sky" id="5"]
 sky_material = SubResource("4")
@@ -20,6 +22,7 @@ sky_material = SubResource("4")
 background_mode = 2
 sky = SubResource("5")
 ambient_light_source = 2
+reflected_light_source = 1
 ambient_light_color = Color(0.6, 0.65, 0.8, 1)
 ambient_light_energy = 0.55
 
