@@ -10,7 +10,7 @@ global uniform vec3 ps2_fog_color;   // raw (gamma)
 
 uniform vec3 moon_dir = vec3(0.0, -1.0, 0.0);  // toward the moon
 
-uniform float sun_size       = 0.9994; // cos of the disc radius
+uniform float sun_size       = 0.99955; // cos of the disc radius (~1.7 degrees)
 uniform float sun_glow       = 0.35;
 uniform float cloud_cover    = 0.48;   // 0 = clear, 1 = overcast
 uniform float cloud_speed    = 0.004;
@@ -59,11 +59,23 @@ void sky() {
 
 	// --- Sun ---------------------------------------------------------------
 	float sd = dot(d, s);
-	vec3 sun_col = mix(vec3(1.0, 0.45, 0.15), vec3(1.0, 0.95, 0.85), smoothstep(0.0, 0.3, sun_h));
+	float high = smoothstep(0.0, 0.3, sun_h);
 	float above = smoothstep(-0.05, 0.02, sun_h);
-	col += sun_col * pow(max(sd, 0.0), 12.0) * sun_glow * above * (0.4 + sunset);
-	col += sun_col * pow(max(sd, 0.0), 300.0) * 0.8 * above;
-	col += sun_col * smoothstep(sun_size, sun_size + 0.0002, sd) * 4.0 * above;
+	// Halo: white by day, orange only near the horizon; wide and strong at
+	// sunrise/sunset, a tight corona at midday.
+	vec3 halo_col = mix(vec3(1.0, 0.42, 0.12), vec3(1.0), high);
+	col += halo_col * pow(max(sd, 0.0), mix(10.0, 40.0, high)) * sun_glow * above * mix(1.4, 0.6, high);
+	col += halo_col * pow(max(sd, 0.0), 1500.0) * 1.2 * above;   // corona hugging the disc
+	// Disc: a solid, antialiased edge (a pixel wide) with a little limb
+	// darkening, painted over the sky rather than added (adding clipped it to
+	// a flat white blob).
+	float ang  = sqrt(max(2.0 - 2.0 * sd, 0.0));            // angle from the centre
+	float rad  = sqrt(2.0 - 2.0 * sun_size);                // disc radius
+	float aa   = max(fwidth(ang), 1e-5);
+	float disc = (1.0 - smoothstep(rad - aa, rad + aa, ang)) * above;
+	float limb = sqrt(max(1.0 - (ang * ang) / (rad * rad), 0.0));
+	vec3 disc_col = mix(vec3(1.0, 0.55, 0.22), vec3(1.0), high) * (0.8 + 0.2 * limb);
+	col = mix(col, lin(disc_col) * 1.6, disc);
 
 	// --- Stars -------------------------------------------------------------
 	float night = 1.0 - smoothstep(-0.15, 0.05, sun_h);

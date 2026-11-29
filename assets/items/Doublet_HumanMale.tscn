@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://jl4ovr7i1gxt" path="res://assets/meshes/MaleDoublet.glb" id="1_doublet"]
+[ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_prefab"]
+
+[node name="Doublet_HumanMale" instance=ExtResource("1_doublet")]
+script = ExtResource("2_prefab")
+covers = Array[StringName]([&"torso"])

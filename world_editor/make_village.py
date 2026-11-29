@@ -642,7 +642,7 @@ W = dict(cc=CC, cx=2, cz=2, cs=CS, ox=0, oz=0, chunks=chunks, objs=objs, water=w
          wtypes=[(0, 'res://assets/textures/rock01_RockMossy0033_1_350.jpg'), (2, 'res://assets/textures/rock01_RockMossy0033_1_350.jpg'),
                  (4, 'res://assets/textures/climbable_vine_wall.png'),
                  (5, 'res://assets/textures/marble_wall.png'), (6, 'res://assets/textures/black_marble_wall.png'),
-                 (WOOD, 'res://assets/textures/wood_wall.png'),
+                 (WOOD, 'res://assets/textures/wood_planks.png'),
                  (STONE_WALL, 'res://assets/textures/stone_wall.png')])
 
 out = sys.argv[1] if len(sys.argv) > 1 else 'village.bin'

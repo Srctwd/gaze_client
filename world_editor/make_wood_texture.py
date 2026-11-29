@@ -4,7 +4,7 @@
 # and butt joints divide it exactly). Writes the PNG to the paths given.
 #   make_wood_texture.py [paths...]            "Wood": brown boards with growth
 #                                              rings, knots, nails, checks and
-#                                              bevelled seams (wood_wall.png)
+#                                              bevelled seams (wood_planks.png)
 # Walls tile the texture every 2 m (WorldShaders tile_scale), so 8 rows make
 # boards 25 cm tall.
 import sys
@@ -57,7 +57,7 @@ def smoothstep(a, b, v):
     return t * t * (3 - 2 * t)
 
 
-paths = sys.argv[1:] or ['wood_wall.png']
+paths = sys.argv[1:] or ['wood_planks.png']
 
 y, x = np.mgrid[0:SIZE, 0:SIZE].astype(float)
 xi = x.astype(int)

@@ -63,6 +63,7 @@ func _place() -> void:
 func _process(_d: float) -> bool:
 	_frames += 1
 	if _frames == 2:
+		get_root().get_node("Ps2").set_screen(true)   # the game's 448-line view
 		_place()
 	if _frames % 200 == 0:
 		var img := get_root().get_texture().get_image()
