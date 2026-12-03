@@ -2,7 +2,7 @@
   {
     "name": "RatCave_Chamber",
     "monster": "Rat",
-    "layer": "lower",
+    "y": 0.0,
     "area": {
       "x": 110.0,
       "z": 32.0,
@@ -16,7 +16,7 @@
   {
     "name": "RatCave_SideChamber",
     "monster": "Rat",
-    "layer": "lower",
+    "y": 0.0,
     "area": {
       "x": 99.0,
       "z": 11.0,
@@ -30,7 +30,7 @@
   {
     "name": "RatCave_CaveRat_Main",
     "monster": "CaveRat",
-    "layer": "lower",
+    "y": 0.0,
     "area": {
       "x": 110.0,
       "z": 32.0,
@@ -44,7 +44,7 @@
   {
     "name": "RatCave_CaveRat_Side",
     "monster": "CaveRat",
-    "layer": "lower",
+    "y": 0.0,
     "area": {
       "x": 99.0,
       "z": 11.0,
@@ -58,7 +58,7 @@
   {
     "name": "RatCave_Witch",
     "monster": "Witch",
-    "layer": "lower",
+    "y": 0.0,
     "area": {
       "x": 116.0,
       "z": 55.0,
@@ -72,7 +72,7 @@
   {
     "name": "RatHill",
     "monster": "Rat",
-    "layer": "upper",
+    "y": 0.0,
     "area": {
       "x0": 92.0,
       "z0": 40.0,
@@ -87,7 +87,7 @@
   {
     "name": "GoblinCamp_South",
     "monster": "Goblin",
-    "layer": "upper",
+    "y": 0.0,
     "area": {
       "x0": 12.0,
       "z0": 92.0,
@@ -102,7 +102,7 @@
   {
     "name": "SnakeNest_SouthEast",
     "monster": "Snake",
-    "layer": "upper",
+    "y": 0.0,
     "area": {
       "x0": 80.0,
       "z0": 80.0,
@@ -117,7 +117,7 @@
   {
     "name": "SlimeMeadow_East",
     "monster": "Slime",
-    "layer": "upper",
+    "y": 0.0,
     "area": {
       "x0": 70.0,
       "z0": 64.0,
@@ -132,7 +132,7 @@
   {
     "name": "WitchHut",
     "monster": "Witch",
-    "layer": "upper",
+    "y": 0.0,
     "area": {
       "x": -43.0,
       "z": 113.0,

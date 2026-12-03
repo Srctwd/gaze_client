@@ -1,0 +1,4 @@
+[
+  { "type": "BerryBush", "x": 57.6, "z": 9.2, "rot_y": 0.0, "max": 12, "regrow": 60.0 },
+  { "type": "BerryBush", "x": 4.7, "z": 36.2, "rot_y": 0.0, "max": 12, "regrow": 60.0 }
+]

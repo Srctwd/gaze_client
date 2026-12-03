@@ -8,11 +8,13 @@
 bone_name = "Hand.R"
 
 [node name="HandGrip" type="Marker3D" parent="Armature/Skeleton3D/RightHand"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 
 [node name="LeftHand" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
 bone_name = "Hand.L"
 
 [node name="OffHandGrip" type="Marker3D" parent="Armature/Skeleton3D/LeftHand"]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
 
 [node name="HeadBone" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
 bone_name = "Head"

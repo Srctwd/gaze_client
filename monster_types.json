@@ -1,0 +1,215 @@
+[
+  {
+    "type": "Minotaur",
+    "race": "Minotaur",
+    "model": "Minotaur",
+    "max_hp": 100.0,
+    "armor": 10,
+    "aggro_radius": 10.0,
+    "speed": 2.0,
+    "attack_speed": 0.5,
+    "strength": 15,
+    "ai": "Melee",
+    "base_xp": 50,
+    "loot": [
+      { "item": 6, "slot": "MainHand", "equip_chance": 0.2, "drop_chance": 0.4 },
+      { "item": 2, "slot": "Headgear", "equip_chance": 0.15, "drop_chance": 0.5 }
+    ]
+  },
+  {
+    "type": "MinoMage",
+    "race": "Minotaur",
+    "model": "MinoMage",
+    "max_hp": 100.0,
+    "max_mana": 100.0,
+    "armor": 10,
+    "aggro_radius": 10.0,
+    "speed": 2.0,
+    "attack_speed": 0.5,
+    "strength": 5,
+    "ai": "Caster",
+    "base_xp": 75,
+    "loot": [
+      { "item": 5, "slot": "MainHand", "equip_chance": 0.25, "drop_chance": 0.5 }
+    ]
+  },
+  {
+    "type": "Slime",
+    "race": "Slime",
+    "model": "Slime",
+    "variant_color": 0,
+    "max_hp": 6.0,
+    "armor": 0,
+    "aggro_radius": 8.0,
+    "speed": 0.0,
+    "attack_speed": 1.0,
+    "strength": 2,
+    "ai": "Slime",
+    "base_xp": 3,
+    "loot": [
+      { "item": 19, "slot": "MainHand", "equip_chance": 1.0, "drop_chance": 0.5, "min_qty": 1, "max_qty": 3 }
+    ]
+  },
+  {
+    "type": "SlimeBlue",
+    "race": "Slime",
+    "model": "Slime",
+    "variant_color": 1,
+    "max_hp": 6.0,
+    "armor": 0,
+    "aggro_radius": 8.0,
+    "speed": 0.0,
+    "attack_speed": 1.0,
+    "strength": 2,
+    "ai": "Slime",
+    "base_xp": 3,
+    "loot": [
+      { "item": 19, "slot": "MainHand", "equip_chance": 1.0, "drop_chance": 0.5, "min_qty": 1, "max_qty": 3 }
+    ]
+  },
+  {
+    "type": "SlimeRed",
+    "race": "Slime",
+    "model": "Slime",
+    "variant_color": 2,
+    "max_hp": 6.0,
+    "armor": 0,
+    "aggro_radius": 8.0,
+    "speed": 0.0,
+    "attack_speed": 1.0,
+    "strength": 2,
+    "ai": "Slime",
+    "base_xp": 3,
+    "loot": [
+      { "item": 19, "slot": "MainHand", "equip_chance": 1.0, "drop_chance": 0.5, "min_qty": 1, "max_qty": 3 }
+    ]
+  },
+  {
+    "type": "Snake",
+    "race": "Beast",
+    "model": "Snake",
+    "max_hp": 20.0,
+    "armor": 0,
+    "aggro_radius": 10.0,
+    "speed": 4.0,
+    "attack_speed": 0.6,
+    "strength": 8,
+    "ai": "Melee",
+    "base_xp": 5
+  },
+  {
+    "type": "Goblin",
+    "race": "Goblin",
+    "model": "Goblin",
+    "max_hp": 12.0,
+    "armor": 0,
+    "aggro_radius": 9.0,
+    "speed": 5.0,
+    "attack_speed": 0.5,
+    "strength": 6,
+    "can_climb": true,
+    "ai": "Melee",
+    "base_xp": 10,
+    "loot": [
+      { "item": 1, "slot": "MainHand", "equip_chance": 0.3, "drop_chance": 0.5 },
+      { "item": 11, "slot": "MainHand", "equip_chance": 0.2, "drop_chance": 0.5, "min_qty": 1, "max_qty": 3 },
+      { "item": 2, "slot": "Headgear", "equip_chance": 0.3, "drop_chance": 0.5 }
+    ]
+  },
+  {
+    "type": "Demon",
+    "race": "Demon",
+    "model": "Demon",
+    "max_hp": 150.0,
+    "armor": 15,
+    "aggro_radius": 12.0,
+    "speed": 3.0,
+    "attack_speed": 0.6,
+    "strength": 20,
+    "ai": "Melee",
+    "base_xp": 100,
+    "loot": [
+      { "item": 6, "slot": "MainHand", "equip_chance": 0.25, "drop_chance": 0.5 },
+      { "item": 2, "slot": "Headgear", "equip_chance": 0.2, "drop_chance": 0.5 }
+    ]
+  },
+  {
+    "type": "Rat",
+    "race": "Beast",
+    "model": "Rat",
+    "max_hp": 14.0,
+    "armor": 0,
+    "aggro_radius": 8.0,
+    "speed": 5.0,
+    "attack_speed": 1.6,
+    "strength": 2,
+    "ai": "Vermin",
+    "base_xp": 5,
+    "loot": [
+      { "item": 14, "slot": "Trinket", "equip_chance": 1.0, "drop_chance": 0.3 }
+    ]
+  },
+  {
+    "type": "CaveRat",
+    "race": "Beast",
+    "model": "CaveRat",
+    "max_hp": 20.0,
+    "armor": 1,
+    "aggro_radius": 10.0,
+    "speed": 5.0,
+    "attack_speed": 1.4,
+    "strength": 3,
+    "ai": "Vermin",
+    "base_xp": 10
+  },
+  {
+    "type": "Valkyrie",
+    "race": "Human",
+    "model": "Valkyrie",
+    "max_hp": 60.0,
+    "armor": 6,
+    "evasion": 4,
+    "aggro_radius": 12.0,
+    "speed": 4.0,
+    "attack_speed": 0.7,
+    "strength": 12,
+    "ai": "Melee",
+    "base_xp": 35,
+    "loot": [
+      { "item": 2, "slot": "Headgear", "equip_chance": 0.3, "drop_chance": 0.5 }
+    ]
+  },
+  {
+    "type": "Troll",
+    "race": "Troll",
+    "model": "Troll",
+    "max_hp": 40.0,
+    "armor": 3,
+    "aggro_radius": 10.0,
+    "speed": 3.0,
+    "attack_speed": 0.5,
+    "strength": 10,
+    "ai": "Melee",
+    "base_xp": 20
+  },
+  {
+    "type": "Witch",
+    "race": "Human",
+    "model": "Witch",
+    "radius": 0.3,
+    "height": 1.7,
+    "max_hp": 60.0,
+    "max_mana": 50.0,
+    "armor": 2,
+    "aggro_radius": 14.0,
+    "speed": 3.0,
+    "attack_speed": 1.0,
+    "strength": 5,
+    "ai": "Witch",
+    "base_xp": 150,
+    "records": "witch_slain",
+    "loot": [
+      { "item": 18, "slot": "Headgear", "equip_chance": 1.0, "drop_chance": 0.075 }
+    ]
+  }
+]

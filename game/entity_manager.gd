@@ -192,6 +192,7 @@ func _ready() -> void:
 	_mesh_by_type[Protocol.UNIT_RAT]       = load("res://assets/monsters/Rat.tscn")
 	_mesh_by_type[Protocol.UNIT_CAVE_RAT]  = load("res://assets/monsters/CaveRat.tscn")
 	_mesh_by_type[Protocol.UNIT_VALKYRIE]  = load("res://assets/monsters/Valkyrie.tscn")
+	_mesh_by_type[Protocol.UNIT_TROLL]     = load("res://assets/monsters/Troll.tscn")
 	_mesh_by_type[Protocol.UNIT_WITCH]     = Races.model(0, Races.FEMALE)   # a human woman
 	# UNIT_NPC: by race and sex, from its variant (_npc_scene)
 	_mesh_by_type[Protocol.UNIT_CHEST]     = load("res://assets/props/Chest.tscn")
@@ -580,7 +581,8 @@ func _make_body(net_id: int, unit_type: int, variant: int = 0) -> StaticBody3D:
 		body.set_meta("net_id", net_id)
 		return body
 	# Race bodies aren't authored at a body's size: fit them to the server's.
-	if unit_type == Protocol.UNIT_NPC or unit_type == Protocol.UNIT_WITCH:
+	if unit_type == Protocol.UNIT_NPC or unit_type == Protocol.UNIT_WITCH \
+			or unit_type == Protocol.UNIT_TROLL:
 		_fit_models[net_id] = mesh_node
 	return _finish_body(net_id, body)
 

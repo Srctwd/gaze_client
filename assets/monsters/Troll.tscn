@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/meshes/TrollMale.glb" id="1_troll"]
+
+[node name="Troll" instance=ExtResource("1_troll")]
+metadata/swing_impact = 0.95
+
+[node name="HitPointAttachment" type="BoneAttachment3D" parent="Armature/Skeleton3D"]
+bone_name = "Chest"
+
+[node name="HitPoint" type="Marker3D" parent="Armature/Skeleton3D/HitPointAttachment"]

@@ -104,6 +104,7 @@ const UNIT_CAVE_RAT  := 0x0C  # models.json "CaveRat"
 const UNIT_FROZEN_STARLIGHT := 0x0D  # models.json "FrozenStarlight" — interaction only; world.bin's static object is what's drawn
 const UNIT_WITCH     := 0x0E  # models.json "Witch" — the rat cave's boss
 const UNIT_BERRY_BUSH := 0x0F  # models.json "BerryBush" — E picks a berry; variant = berries left
+const UNIT_TROLL     := 0x10  # models.json "Troll" — 2.5 m brute
 
 # ── Locomotion animation state (AnimState enum, network/protocol.h) ────────
 # Carried on SpawnUnit/UnitPos. Ground has no separate idle/walk/run signal —

@@ -2510,47 +2510,56 @@ func import_from(source: EditorWorldData, offset_x: float, offset_z: float, laye
 	if layers.get("terrain", false):
 		imported.terrain = _import_terrain(source, offset_x, offset_z, warnings)
 
+	# Each layer clears what the fragment covers first and only then adds the
+	# fragment's items, so the clearing only ever hits what the destination
+	# already had. Clearing per item while adding would also hit the
+	# fragment's own earlier items wherever they overlap (a tower's floors,
+	# stairs and walls share one footprint).
 	if layers.get("objects", false):
 		for obj in source._static_objects:
 			var d := obj as Dictionary
-			var nx := (d.x as float) + offset_x
-			var nz := (d.z as float) + offset_z
-			var radius := d.radius as float
-			_remove_overlapping_objects(nx, nz, radius)
-			add_static_object(d.type as int, nx, nz, radius, d.height as float, d.get("layer", 0) as int)
+			_remove_overlapping_objects((d.x as float) + offset_x, (d.z as float) + offset_z, d.radius as float)
+		for obj in source._static_objects:
+			var d := obj as Dictionary
+			add_static_object(d.type as int, (d.x as float) + offset_x, (d.z as float) + offset_z,
+				d.radius as float, d.height as float, d.get("layer", 0) as int)
 			imported.objects += 1
 
 	if layers.get("walls", false):
 		for w in source._walls:
 			var d := w as Dictionary
-			var nx := (d.x as float) + offset_x
-			var nz := (d.z as float) + offset_z
-			_remove_overlapping_walls(nx, nz, d.half_x as float, d.half_z as float)
-			add_wall(d.type as int, nx, nz, d.half_x as float, d.half_z as float,
-				d.rot_y as float, d.height as float, d.get("y_offset", 0.0) as float,
-				(d.get("openings", []) as Array).duplicate())
+			_remove_overlapping_walls((d.x as float) + offset_x, (d.z as float) + offset_z,
+				d.half_x as float, d.half_z as float, d.rot_y as float)
+		for w in source._walls:
+			var d := w as Dictionary
+			var openings: Array = []
+			for op in d.get("openings", []) as Array:
+				openings.append((op as Dictionary).duplicate())
+			add_wall(d.type as int, (d.x as float) + offset_x, (d.z as float) + offset_z,
+				d.half_x as float, d.half_z as float, d.rot_y as float, d.height as float,
+				d.get("y_offset", 0.0) as float, openings, d.get("low_height", -1.0) as float)
 			imported.walls += 1
 
 	if layers.get("water", false):
 		for wr in source._water_rects:
 			var d := wr as Dictionary
-			var nx := (d.x as float) + offset_x
-			var nz := (d.z as float) + offset_z
-			_remove_overlapping_water(nx, nz, d.width as float, d.depth as float)
-			add_water_rect(nx, nz, d.width as float, d.depth as float, d.y as float,
-				d.get("is_waterfall", false) as bool)
+			_remove_overlapping_water((d.x as float) + offset_x, (d.z as float) + offset_z,
+				d.width as float, d.depth as float)
+		for wr in source._water_rects:
+			var d := wr as Dictionary
+			add_water_rect((d.x as float) + offset_x, (d.z as float) + offset_z,
+				d.width as float, d.depth as float, d.y as float, d.get("is_waterfall", false) as bool)
 			imported.water += 1
 
 	if layers.get("props", false):
 		for pi_ in source._prop_instances:
 			var d := pi_ as Dictionary
-			var nx := (d.x as float) + offset_x
-			var nz := (d.z as float) + offset_z
-			_remove_overlapping_props(nx, nz)
-			var path := source._prop_types[d.type_idx as int] as String
-			var idx := ensure_prop_type(path)
-			add_prop_instance(idx, nx, d.y as float, nz, d.rot_y as float,
-				d.sx as float, d.sy as float, d.sz as float)
+			_remove_overlapping_props((d.x as float) + offset_x, (d.z as float) + offset_z)
+		for pi_ in source._prop_instances:
+			var d := pi_ as Dictionary
+			var idx := ensure_prop_type(source._prop_types[d.type_idx as int] as String)
+			add_prop_instance(idx, (d.x as float) + offset_x, d.y as float, (d.z as float) + offset_z,
+				d.rot_y as float, d.sx as float, d.sy as float, d.sz as float)
 			imported.props += 1
 
 	return { "warnings": warnings, "imported": imported }
@@ -2652,15 +2661,22 @@ func _remove_overlapping_objects(x: float, z: float, radius: float) -> void:
 		i -= 1
 
 
-func _remove_overlapping_walls(x: float, z: float, half_x: float, half_z: float) -> void:
-	var pad := maxf(half_x, half_z)
+func _remove_overlapping_walls(x: float, z: float, half_x: float, half_z: float, rot_y: float) -> void:
+	var ext := _wall_xz_extent(half_x, half_z, rot_y)
 	var i := _walls.size() - 1
 	while i >= 0:
 		var d := _walls[i] as Dictionary
-		var dpad := maxf(d.half_x as float, d.half_z as float)
-		if absf((d.x as float) - x) <= pad + dpad and absf((d.z as float) - z) <= pad + dpad:
+		var dext := _wall_xz_extent(d.half_x as float, d.half_z as float, d.rot_y as float)
+		if absf((d.x as float) - x) < ext.x + dext.x and absf((d.z as float) - z) < ext.y + dext.y:
 			_walls.remove_at(i)
 		i -= 1
+
+
+# Half-size on X/Z of the axis-aligned box around a wall's rotated footprint.
+func _wall_xz_extent(half_x: float, half_z: float, rot_y: float) -> Vector2:
+	var c := absf(cos(rot_y))
+	var s := absf(sin(rot_y))
+	return Vector2(c * half_x + s * half_z, s * half_x + c * half_z)
 
 
 func _remove_overlapping_water(x: float, z: float, width: float, depth: float) -> void:

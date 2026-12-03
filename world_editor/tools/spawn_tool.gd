@@ -4,10 +4,13 @@ extends "res://world_editor/tools/place_tool.gd"
 # load_spawn_areas in src/systems/spawn.cpp). Each opened world keeps its own
 # list next to it: world.bin <-> world.spawns.json; deploy copies that file to
 # ~/stone_gaze/spawns.json. Each spawner is drawn with gaze_client's spawn
-# portal (assets/effects/portal.tscn), looping, at the floor of its layer.
+# portal (assets/effects/portal.tscn), looping, at its y.
+#
+# The server puts each monster at exactly the spawner's y and gravity takes it
+# from there (below the terrain it's put back on top).
 #
 # Entry shape (same as the server reads):
-#   {"name", "monster", "layer": "upper"|"lower",
+#   {"name", "monster", "y",
 #    "area": {"x","z","radius"} | {"x0","z0","x1","z1"},
 #    "max", "interval", "prob", "level"}
 
@@ -22,14 +25,15 @@ var selected: int = -1
 var monsters: PackedStringArray = []
 
 # Settings for the next placed spawner — also what the panel edits on the
-# selected one. layer_mode "auto" picks the layer from where you click.
+# selected one.
 var monster: String = "Rat"
 var max_count: int = 3
 var interval: float = 5.0
 var prob: float = 1.0
 var level: int = 1
-var layer_mode: String = "auto"   # "auto" | "upper" | "lower"
+var spawn_y: float = 0.0   # height of the next spawner and of the selected one; the scroll wheel steps it by 0.1
 var radius: float = 4.0
+var shape: String = "circle"   # what a click places: "circle" (radius) or "square" (side = radius)
 
 var _markers: AoiSet   # spawn markers exist only near the camera
 var _ghost: Node3D
@@ -101,6 +105,38 @@ func save_for(world_path: String) -> bool:
 	return true
 
 
+# Fragment import: merges the spawners saved next to `fragment_path`, shifted
+# by (offset_x, offset_z). An existing spawner centred on the same spot as an
+# incoming one is replaced, so importing the same fragment twice doesn't
+# duplicate it. Names stay as they are, as when a spawner is moved by hand.
+# Returns how many were imported.
+func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int:
+	var f := FileAccess.open(path_for(fragment_path), FileAccess.READ)
+	if f == null: return 0
+	var data = JSON.parse_string(f.get_as_text())
+	if not data is Array: return 0
+	var incoming: Array = []
+	for e in data:
+		if not (e is Dictionary and (e as Dictionary).has("area")): continue
+		var d := _normalized(e as Dictionary)
+		var a := d["area"] as Dictionary
+		for k in ["x", "x0", "x1"]:
+			if a.has(k): a[k] = snappedf(float(a[k]) + offset_x, 0.01)
+		for k in ["z", "z0", "z1"]:
+			if a.has(k): a[k] = snappedf(float(a[k]) + offset_z, 0.01)
+		incoming.append(d)
+	for d in incoming:
+		var c := center_of(d)
+		var i := spawns.size() - 1
+		while i >= 0:
+			if center_of(spawns[i] as Dictionary).distance_to(c) < 0.1: spawns.remove_at(i)
+			i -= 1
+	spawns.append_array(incoming)
+	selected = -1
+	rebuild()
+	return incoming.size()
+
+
 # JSON numbers load as floats — keep counts as ints so the file round-trips cleanly.
 func _normalized(e: Dictionary) -> Dictionary:
 	var out := e.duplicate(true)
@@ -108,27 +144,21 @@ func _normalized(e: Dictionary) -> Dictionary:
 	out["level"] = int(out.get("level", 1))
 	out["interval"] = float(out.get("interval", 5.0))
 	out["prob"] = float(out.get("prob", 1.0))
-	out["layer"] = str(out.get("layer", "upper"))
+	if not out.has("y"):
+		out["y"] = _legacy_layer_y(out)
+	out["y"] = float(out["y"])
+	out.erase("layer")
 	return out
 
 
-# ── layers ───────────────────────────────────────────────────────────────────
-
-# A click below the cave ceiling of a cave chunk lands on the lower layer.
-func detect_layer(hit: Vector3) -> String:
-	if layer_mode != "auto": return layer_mode
-	if wd == null or not EditorWorldData.is_cave_type(wd.get_chunk_type(hit.x, hit.z)): return "upper"
-	var h2 := wd.get_layer_height_at(hit.x, hit.z, "h2")
-	var h1 := wd.get_layer_height_at(hit.x, hit.z, "h1")
-	if not is_nan(h2) and hit.y < h2 - 0.05: return "lower"
-	if is_nan(h1) and is_nan(h2): return "lower"  # open hole / ramp down to h3
-	return "upper"
-
-
-func floor_y(x: float, z: float, layer: String) -> float:
-	if wd == null: return 0.0
-	var y := wd.get_layer_height_at(x, z, "h3" if layer == "lower" else "h1")
-	return 0.0 if is_nan(y) else y
+# Files from before "y" kept "layer": "upper"|"lower" and the server put the
+# monster on h1 / h3. Turn that into the floor height under the spawner's
+# centre so old spawners load where they used to be.
+func _legacy_layer_y(e: Dictionary) -> float:
+	if wd == null or not e.has("area"): return 0.0
+	var c := center_of(e)
+	var y := wd.get_layer_height_at(c.x, c.y, "h3" if str(e.get("layer", "upper")) == "lower" else "h1")
+	return 0.0 if is_nan(y) else snappedf(y, 0.01)
 
 
 static func center_of(e: Dictionary) -> Vector2:
@@ -139,18 +169,66 @@ static func center_of(e: Dictionary) -> Vector2:
 
 # ── editing ──────────────────────────────────────────────────────────────────
 
-func _new_entry(layer: String, area: Dictionary, c: Vector2) -> Dictionary:
+func _new_entry(area: Dictionary, c: Vector2, y: float) -> Dictionary:
 	return {
 		"name": "%s_%d_%d" % [monster, roundi(c.x), roundi(c.y)],
-		"monster": monster, "layer": layer, "area": area,
+		"monster": monster, "y": snappedf(y, 0.01), "area": area,
 		"max": max_count, "interval": interval, "prob": prob, "level": level,
 	}
 
 
-func add_circle(hit: Vector3) -> void:
-	var area := { "x": snappedf(hit.x, 0.1), "z": snappedf(hit.z, 0.1), "radius": radius }
-	spawns.append(_new_entry(detect_layer(hit), area, Vector2(hit.x, hit.z)))
+# A click: a circle of `radius`, or a square of side `radius`, centred on hit.
+func add_at(hit: Vector3) -> void:
+	var c := Vector2(snappedf(hit.x, 0.01), snappedf(hit.z, 0.01))
+	spawns.append(_new_entry(_area_of_shape(shape, c, radius), c, spawn_y))
 	select(spawns.size() - 1)
+
+
+static func _area_of_shape(shp: String, c: Vector2, size: float) -> Dictionary:
+	if shp == "square":
+		var h := size * 0.5
+		return { "x0": snappedf(c.x - h, 0.01), "z0": snappedf(c.y - h, 0.01),
+			"x1": snappedf(c.x + h, 0.01), "z1": snappedf(c.y + h, 0.01) }
+	return { "x": c.x, "z": c.y, "radius": size }
+
+
+# A rectangle whose sides are equal — what the Square shape makes. Its side
+# is shown/edited as the radius.
+static func _is_square(a: Dictionary) -> bool:
+	return not a.has("radius") and absf((float(a["x1"]) - float(a["x0"])) - (float(a["z1"]) - float(a["z0"]))) < 0.01
+
+
+# Snaps a placement point to the cell grid (the grid drawn on the ground);
+# hold Alt for free placement.
+func _snap(p: Vector3) -> Vector3:
+	if Input.is_key_pressed(KEY_ALT) or ed == null or ed._wd == null: return p
+	var cs := ed._wd.cell_size
+	return Vector3(roundf(p.x / cs) * cs, p.y, roundf(p.z / cs) * cs)
+
+
+# Moves the selected spawner by (dx, dz).
+func move_selected(dx: float, dz: float) -> void:
+	if selected < 0 or selected >= spawns.size(): return
+	var a := (spawns[selected] as Dictionary)["area"] as Dictionary
+	for k in ["x", "x0", "x1"]:
+		if a.has(k): a[k] = snappedf(float(a[k]) + dx, 0.01)
+	for k in ["z", "z0", "z1"]:
+		if a.has(k): a[k] = snappedf(float(a[k]) + dz, 0.01)
+	rebuild()
+
+
+# Shape dropdown: the shape of the next click, and turns the selected circle
+# into a square (side = radius) or back, keeping its centre.
+func set_shape(shp: String) -> void:
+	shape = shp
+	if selected < 0 or selected >= spawns.size(): return
+	var e := spawns[selected] as Dictionary
+	var a := e["area"] as Dictionary
+	var is_circle := a.has("radius")
+	if (shp == "circle") == is_circle: return
+	if not is_circle and not _is_square(a): return  # a dragged rectangle stays as it is
+	e["area"] = _area_of_shape(shp, center_of(e), radius)
+	rebuild()
 
 
 func add_rect(a: Vector3, b: Vector3) -> void:
@@ -158,18 +236,25 @@ func add_rect(a: Vector3, b: Vector3) -> void:
 		"x0": snappedf(minf(a.x, b.x), 0.1), "z0": snappedf(minf(a.z, b.z), 0.1),
 		"x1": snappedf(maxf(a.x, b.x), 0.1), "z1": snappedf(maxf(a.z, b.z), 0.1),
 	}
-	spawns.append(_new_entry(detect_layer(a), area, Vector2((a.x + b.x) * 0.5, (a.z + b.z) * 0.5)))
+	spawns.append(_new_entry(area, Vector2((a.x + b.x) * 0.5, (a.z + b.z) * 0.5), spawn_y))
 	select(spawns.size() - 1)
 
 
-# Index of the spawner whose area contains `hit` (nearest centre wins when
-# they overlap), -1 if none. Height is ignored — a cave spawner under the
-# cursor's XZ counts too, so it can be picked from above the hill.
-func pick(hit: Vector3) -> int:
+# Index of the spawner drawn under the mouse (nearest centre wins when they
+# overlap), -1 if none. Each spawner is tested where the mouse ray crosses
+# its own height, i.e. where its ring is drawn — not at the terrain hit,
+# which for a spawner above/below the ground is somewhere else on XZ.
+func pick(mouse: Vector2) -> int:
+	var origin := ed._cam.project_ray_origin(mouse)
+	var dir := ed._cam.project_ray_normal(mouse)
+	if absf(dir.y) < 0.0001: return -1
 	var best := -1
 	var best_d := INF
 	for i in spawns.size():
 		var e := spawns[i] as Dictionary
+		var t := (float(e["y"]) + 0.1 - origin.y) / dir.y
+		if t <= 0.0: continue
+		var hit := origin + dir * t
 		var a := e["area"] as Dictionary
 		var inside := false
 		if a.has("radius"):
@@ -200,11 +285,14 @@ func select(i: int) -> void:
 		interval = e["interval"]
 		prob = e["prob"]
 		level = e["level"]
-		# layer_mode is left alone: it's the placement setting, and copying a
-		# cave spawner's "lower" into it would force every later placement
-		# into the cave. The list and the label show each spawner's layer.
+		spawn_y = e["y"]
 		var a := e["area"] as Dictionary
-		if a.has("radius"): radius = float(a["radius"])
+		if a.has("radius"):
+			radius = float(a["radius"])
+			shape = "circle"
+		elif _is_square(a):
+			radius = float(a["x1"]) - float(a["x0"])
+			shape = "square"
 	_sync_fields()
 	rebuild()
 
@@ -212,6 +300,13 @@ func select(i: int) -> void:
 # Scroll wheel: brush radius for the next circle, and resizes the selected one.
 func set_radius(r: float) -> void:
 	radius = clampf(r, 0.5, 60.0)
+	_sync_fields()
+	_apply_to_selected()
+
+
+# Scroll wheel / Y field: height of the next spawner, and moves the selected one.
+func set_y(v: float) -> void:
+	spawn_y = snappedf(v, 0.01)
 	_sync_fields()
 	_apply_to_selected()
 
@@ -227,9 +322,10 @@ func _apply_to_selected() -> void:
 	e["interval"] = interval
 	e["prob"] = prob
 	e["level"] = level
-	if layer_mode != "auto": e["layer"] = layer_mode
+	e["y"] = spawn_y
 	var a := e["area"] as Dictionary
 	if a.has("radius"): a["radius"] = radius
+	elif _is_square(a): e["area"] = _area_of_shape("square", center_of(e), radius)
 	# Keep auto-generated names in step with the monster; custom names are left alone.
 	if (e["name"] as String).begins_with(old_monster + "_"):
 		e["name"] = monster + (e["name"] as String).substr(old_monster.length())
@@ -243,7 +339,7 @@ func _line_mat(color: Color) -> StandardMaterial3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.albedo_color = color
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.no_depth_test = true  # cave spawners stay visible through the hill above them
+	m.no_depth_test = true  # spawners stay visible through terrain and walls
 	return m
 
 
@@ -332,8 +428,7 @@ static func _footprint(e: Dictionary) -> Rect2:
 func _build_marker(e: Dictionary, i: int, holder: Node3D) -> void:
 	var color := SEL_COLOR if i == selected else LINE_COLOR
 	var c := center_of(e)
-	var layer := e["layer"] as String
-	var y := floor_y(c.x, c.y, layer)
+	var y := float(e["y"])
 	var root := Node3D.new()
 	holder.add_child(root)
 
@@ -359,7 +454,7 @@ func _build_marker(e: Dictionary, i: int, holder: Node3D) -> void:
 			edges.append(ed)
 		_place_rect_edges(edges, float(a["x0"]), float(a["z0"]), float(a["x1"]), float(a["z1"]), y + 0.1)
 
-	var lbl := _label("%s ×%d  L%d  %s" % [e["monster"], e["max"], e["level"], layer], color)
+	var lbl := _label("%s ×%d  L%d  y=%.1f" % [e["monster"], e["max"], e["level"], y], color)
 	lbl.position = Vector3(c.x, y + 3.2, c.y)
 	root.add_child(lbl)
 
@@ -382,23 +477,26 @@ func _build_ghost() -> void:
 # drag (from drag_start) would.
 func update_ghost(hit: Vector3, dragging: bool, drag_start: Vector3) -> void:
 	_ghost.visible = true
-	var from := drag_start if dragging else hit
-	var layer := detect_layer(from)
-	var y := floor_y(from.x, from.z, layer) if layer == "lower" else hit.y
-	var is_rect := dragging and Vector2(hit.x - drag_start.x, hit.z - drag_start.z).length() > 0.5
+	var is_drag := dragging and Vector2(hit.x - drag_start.x, hit.z - drag_start.z).length() > 0.5
+	var is_rect := is_drag or shape == "square"
+	var y := spawn_y
 	_ghost_ring.visible = not is_rect
 	for ed in _ghost_rect: (ed as Node3D).visible = is_rect
-	if is_rect:
+	if is_drag:
 		_place_rect_edges(_ghost_rect, minf(drag_start.x, hit.x), minf(drag_start.z, hit.z),
 			maxf(drag_start.x, hit.x), maxf(drag_start.z, hit.z), y + 0.1)
 		_ghost_label.position = Vector3((drag_start.x + hit.x) * 0.5, y + 2.0, (drag_start.z + hit.z) * 0.5)
+	elif is_rect:
+		var h := radius * 0.5
+		_place_rect_edges(_ghost_rect, hit.x - h, hit.z - h, hit.x + h, hit.z + h, y + 0.1)
+		_ghost_label.position = Vector3(hit.x, y + 2.0, hit.z)
 	else:
 		var t := _ghost_ring.mesh as TorusMesh
 		t.inner_radius = maxf(radius - 0.08, 0.01)
 		t.outer_radius = radius + 0.08
 		_ghost_ring.position = Vector3(hit.x, y + 0.1, hit.z)
 		_ghost_label.position = Vector3(hit.x, y + 2.0, hit.z)
-	_ghost_label.text = "%s ×%d  %s" % [monster, max_count, layer]
+	_ghost_label.text = "%s ×%d  y=%.1f" % [monster, max_count, y]
 
 
 func hide_ghost() -> void:
@@ -442,20 +540,18 @@ func build_page(vbox: VBoxContainer) -> void:
 	_fields["monster"] = mon
 	_row(vbox, "Monster", mon)
 
-	var lay := OptionButton.new()
-	for l in ["auto", "upper", "lower"]: lay.add_item(l)
-	lay.item_selected.connect(func(i: int):
-		layer_mode = ["auto", "upper", "lower"][i]
-		_apply_to_selected()
-	)
-	_fields["layer"] = lay
-	_row(vbox, "Layer", lay)
+	var shp := OptionButton.new()
+	for sname in ["circle", "square"]: shp.add_item(sname)
+	shp.item_selected.connect(func(i: int): set_shape(["circle", "square"][i]))
+	_fields["shape"] = shp
+	_row(vbox, "Shape", shp)
 
+	_row(vbox, "Y", _num_edit("y", spawn_y, func(v: String): spawn_y = float(v)))
 	_row(vbox, "Max", _num_edit("max", max_count, func(v: String): max_count = maxi(int(v), 1)))
 	_row(vbox, "Interval", _num_edit("interval", interval, func(v: String): interval = maxf(float(v), 0.1)))
 	_row(vbox, "Prob", _num_edit("prob", prob, func(v: String): prob = clampf(float(v), 0.0, 1.0)))
 	_row(vbox, "Level", _num_edit("level", level, func(v: String): level = maxi(int(v), 1)))
-	_row(vbox, "Radius", _num_edit("radius", radius, func(v: String): radius = clampf(float(v), 0.5, 60.0)))
+	_row(vbox, "Radius/side", _num_edit("radius", radius, func(v: String): radius = clampf(float(v), 0.5, 60.0)))
 
 	vbox.add_child(HSeparator.new())
 	_list = ItemList.new()
@@ -476,7 +572,7 @@ func build_page(vbox: VBoxContainer) -> void:
 
 	vbox.add_child(HSeparator.new())
 	var hint := Label.new()
-	hint.text = "[LMB] click: circle spawner (radius)  ·  drag: rectangle\n[LMB] inside an existing one: select it — the fields above then edit it\n[Scroll] radius (also resizes the selected one)   [Del] remove the one under the cursor\nLayer auto: clicking a cave floor (below the ceiling) makes a lower (h3) spawner, anywhere else upper (h1)\nSaved with the world as <world>.spawns.json — deploy it as spawns.json"
+	hint.text = "[LMB] click: circle (radius) or square (side = radius) spawner, per Shape  ·  drag: rectangle\nPlacement snaps to the grid — hold [Alt] to place freely\n[Arrows] move the selected one a grid cell ([Alt]: 0.1)\n[LMB] inside an existing one: select it — the fields above then edit it\n[Scroll] Y ±0.2 (also moves the selected one)   [Shift+Scroll] radius (also resizes the selected one)\n[Del] remove the one under the cursor\nThe preview sits at Y, under the cursor. Monsters spawn at exactly Y and fall with gravity; below the terrain they're put on top of it\nSaved with the world as <world>.spawns.json — deploy it as spawns.json"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(hint)
 	_refresh_list()
@@ -487,7 +583,7 @@ func _refresh_list() -> void:
 	_list.clear()
 	for e in spawns:
 		var d := e as Dictionary
-		_list.add_item("%s  (%s ×%d, %s)" % [d["name"], d["monster"], d["max"], d["layer"]])
+		_list.add_item("%s  (%s ×%d, y=%.1f)" % [d["name"], d["monster"], d["max"], d["y"]])
 	if selected >= 0 and selected < _list.item_count:
 		_list.select(selected)
 
@@ -496,7 +592,8 @@ func _sync_fields() -> void:
 	if _fields.is_empty(): return
 	_syncing = true
 	(_fields["monster"] as OptionButton).selected = maxi(monsters.find(monster), 0)
-	(_fields["layer"] as OptionButton).selected = ["auto", "upper", "lower"].find(layer_mode)
+	(_fields["shape"] as OptionButton).selected = 1 if shape == "square" else 0
+	(_fields["y"] as LineEdit).text = str(spawn_y)
 	(_fields["max"] as LineEdit).text = str(max_count)
 	(_fields["interval"] as LineEdit).text = str(interval)
 	(_fields["prob"] as LineEdit).text = str(prob)
@@ -519,9 +616,10 @@ func on_world_changed() -> void:
 
 
 func on_lmb(pressed: bool, _event: InputEventMouseButton) -> void:
-	var hit := ed._raycast_or_plane(get_viewport().get_mouse_position())
+	var mouse := get_viewport().get_mouse_position()
+	var hit := _snap(_at_spawn_y(mouse))
 	if pressed:
-		var picked := pick(hit)
+		var picked := pick(mouse)
 		if picked >= 0:
 			select(picked)
 			ed._set_status("Spawner selected: " + (spawns[picked] as Dictionary)["name"])
@@ -533,18 +631,33 @@ func on_lmb(pressed: bool, _event: InputEventMouseButton) -> void:
 		if Vector2(hit.x - _drag_start.x, hit.z - _drag_start.z).length() > 0.5:
 			add_rect(_drag_start, hit)
 		else:
-			add_circle(_drag_start)
+			add_at(_drag_start)
 		var placed := spawns[selected] as Dictionary
-		ed._set_status("Spawner placed: %s (%s layer)" % [placed["name"], placed["layer"]])
+		ed._set_status("Spawner placed: %s (y=%.1f)" % [placed["name"], placed["y"]])
 
 
 func on_scroll(dir: int) -> void:
-	set_radius(radius + 0.5 * dir)
-	ed._set_status("Spawn radius: %.1f" % radius)
+	if Input.is_key_pressed(KEY_SHIFT):
+		set_radius(radius + 0.5 * dir)
+		ed._set_status("Spawn radius: %.1f" % radius)
+	else:
+		set_y(spawn_y + 0.2 * dir)
+		ed._set_status("Spawn Y: %.1f" % spawn_y)
 
 
-func on_delete(_event: InputEventKey, hit: Vector3) -> void:
-	var i := pick(hit)
+# Where the mouse ray crosses the plane y = spawn_y: the spawner is placed and
+# previewed there, so the ring stays under the cursor whatever the terrain
+# height (the terrain hit is somewhere else on XZ when Y is above/below it).
+func _at_spawn_y(mouse: Vector2) -> Vector3:
+	var origin := ed._cam.project_ray_origin(mouse)
+	var dir := ed._cam.project_ray_normal(mouse)
+	var t := (spawn_y - origin.y) / dir.y if absf(dir.y) > 0.0001 else -1.0
+	if t <= 0.0: return ed._raycast_or_plane(mouse)  # looking away from the plane
+	return origin + dir * t
+
+
+func on_delete(_event: InputEventKey, _hit: Vector3) -> void:
+	var i := pick(get_viewport().get_mouse_position())
 	if i < 0: return
 	var removed := (spawns[i] as Dictionary)["name"] as String
 	remove(i)
@@ -561,8 +674,31 @@ func is_dragging() -> bool:
 	return _dragging
 
 
-func update(_delta: float, _mouse: Vector2, hit: Vector3) -> void:
-	update_ghost(hit, _dragging, _drag_start)
+func update(_delta: float, mouse: Vector2, _hit: Vector3) -> void:
+	update_ghost(_snap(_at_spawn_y(mouse)), _dragging, _drag_start)
+
+
+# Arrow keys move the selected spawner one grid cell (Alt: 0.1), along the
+# world axis nearest to the camera's view, so Up is always "away".
+func on_key(event: InputEventKey) -> bool:
+	var step := Vector2.ZERO
+	match event.keycode:
+		KEY_UP:    step = Vector2(0, -1)
+		KEY_DOWN:  step = Vector2(0, 1)
+		KEY_LEFT:  step = Vector2(-1, 0)
+		KEY_RIGHT: step = Vector2(1, 0)
+		_: return false
+	if ed._typing() or selected < 0: return false
+	var fwd := -ed._cam.global_transform.basis.z
+	var f := Vector2(fwd.x, fwd.z)
+	f = Vector2(signf(f.x), 0) if absf(f.x) > absf(f.y) else Vector2(0, signf(f.y))
+	var right := Vector2(-f.y, f.x)
+	var d := right * step.x - f * step.y
+	var cs := 0.1 if event.alt_pressed else ed._wd.cell_size
+	move_selected(d.x * cs, d.y * cs)
+	var c := center_of(spawns[selected] as Dictionary)
+	ed._set_status("Spawner moved to (%.1f, %.1f)" % [c.x, c.y])
+	return true
 
 
 func deactivate() -> void:
@@ -570,8 +706,8 @@ func deactivate() -> void:
 
 
 func status_hint() -> String:
-	return "[LMB] circle spawner  [LMB drag] rectangle  [LMB on one] select  [Scroll] radius  [Del] remove  — %s ×%d r=%.1f layer:%s  (%d spawners)" % \
-		[monster, max_count, radius, layer_mode, spawns.size()]
+	return "[LMB] circle spawner  [LMB drag] rectangle  [LMB on one] select  [Scroll] Y ±0.2  [Shift+Scroll] radius  [Arrows] move  [Alt] no snap  [Del] remove  — %s ×%d r=%.1f y=%.1f  (%d spawners)" % \
+		[monster, max_count, radius, spawn_y, spawns.size()]  # r = side for squares
 
 
 # ── Undo ─────────────────────────────────────────────────────────────────────

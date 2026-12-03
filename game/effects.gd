@@ -41,6 +41,7 @@ const _MONSTER_TYPES := {
 	Protocol.UNIT_CAVE_RAT:  true,
 	Protocol.UNIT_VALKYRIE:  true,
 	Protocol.UNIT_WITCH:     true,
+	Protocol.UNIT_TROLL:     true,
 }
 const _PORTAL_FALLBACK_DURATION := 1.5  # used only if the glb has no AnimationPlayer/clip to time off of
 

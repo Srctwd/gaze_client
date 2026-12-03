@@ -77,6 +77,16 @@ var _wall_props       : Dictionary = {}
 const _OBJECT_TYPES_PATH := "res://object_types.json"
 var _static_type_defs : Dictionary = {}
 
+# Static objects are all spawned at load, so the renderer culls them by
+# distance instead (visibility ranges also drop them from the shadow
+# cascades). Heavy models (tree04/tree05, ~29k triangles each) go sooner;
+# light ones fade near the PS2 fog's far end, where they're nearly invisible.
+const _STATIC_VIEW_RANGE := 300.0
+const _HEAVY_VIEW_RANGE  := 140.0
+const _HEAVY_TRIS        := 5000
+const _VIEW_FADE_MARGIN  := 20.0
+var _static_type_tris : Dictionary = {}  # type id -> triangles per instance
+
 
 func load(path: String) -> bool:
 	var f := FileAccess.open(path, FileAccess.READ)
@@ -532,6 +542,14 @@ func spawn_static(parent: Node3D) -> void:
 		# collision_ratio scales the model with its collider (server col_r = radius * ratio).
 		# Multiplied onto the scene's own root scale (e.g. a .tscn shrinking its model).
 		node.scale    = node.scale * ((obj.radius as float) * collision_ratio / scale_ratio)
+		var meshes := _geometry_of(node)
+		if not _static_type_tris.has(id):
+			_static_type_tris[id] = _triangles_of(meshes)
+		var view := _HEAVY_VIEW_RANGE if (_static_type_tris[id] as int) >= _HEAVY_TRIS else _STATIC_VIEW_RANGE
+		for gi in meshes:
+			gi.visibility_range_end        = view
+			gi.visibility_range_end_margin = _VIEW_FADE_MARGIN
+			gi.visibility_range_fade_mode  = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		parent.add_child(_with_cylinder_collision(node, (obj.radius as float) * collision_ratio, obj.height as float))
 
 	_spawn_walls(parent)
@@ -564,6 +582,27 @@ func spawn_static(parent: Node3D) -> void:
 		inst.rotation.y = pd["rot_y"] as float
 		inst.scale      = Vector3(pd["sx"] as float, pd["sy"] as float, pd["sz"] as float)
 		parent.add_child(inst)
+
+
+# Every drawable under `node`, the node itself included.
+static func _geometry_of(node: Node) -> Array[GeometryInstance3D]:
+	var out: Array[GeometryInstance3D] = []
+	if node is GeometryInstance3D:
+		out.append(node as GeometryInstance3D)
+	for n in node.find_children("*", "GeometryInstance3D", true, false):
+		out.append(n as GeometryInstance3D)
+	return out
+
+
+static func _triangles_of(meshes: Array[GeometryInstance3D]) -> int:
+	var tris := 0
+	for gi in meshes:
+		var am := (gi as MeshInstance3D).mesh as ArrayMesh if gi is MeshInstance3D else null
+		if am == null: continue
+		for s in am.get_surface_count():
+			var n := am.surface_get_array_index_len(s)
+			tris += (n if n > 0 else am.surface_get_array_len(s)) / 3
+	return tris
 
 
 func _randomize_prop_transform(inst: Node3D, rng: RandomNumberGenerator) -> void:

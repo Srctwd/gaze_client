@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://bvsswqosaxuky" path="res://assets/items/Doublet_HumanFemale.tscn" id="1_doublet"]
+
+[node name="Doublet_ElfFemale" instance=ExtResource("1_doublet")]

@@ -1,0 +1,221 @@
+[
+  {
+    "name": "RatCave_Chamber",
+    "monster": "Rat",
+    "y": 0.0,
+    "area": {
+      "x": 110.0,
+      "z": 32.0,
+      "radius": 11.0
+    },
+    "max": 4,
+    "interval": 6.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "RatCave_SideChamber",
+    "monster": "Rat",
+    "y": 0.0,
+    "area": {
+      "x": 99.0,
+      "z": 11.0,
+      "radius": 6.0
+    },
+    "max": 2,
+    "interval": 10.0,
+    "prob": 1.0,
+    "level": 2
+  },
+  {
+    "name": "RatCave_CaveRat_Main",
+    "monster": "CaveRat",
+    "y": 0.0,
+    "area": {
+      "x": 110.0,
+      "z": 32.0,
+      "radius": 6.0
+    },
+    "max": 1,
+    "interval": 120.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "RatCave_CaveRat_Side",
+    "monster": "CaveRat",
+    "y": 0.0,
+    "area": {
+      "x": 99.0,
+      "z": 11.0,
+      "radius": 3.0
+    },
+    "max": 1,
+    "interval": 120.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "RatCave_Witch",
+    "monster": "Witch",
+    "y": 0.0,
+    "area": {
+      "x": 116.0,
+      "z": 55.0,
+      "radius": 3.0
+    },
+    "max": 1,
+    "interval": 300.0,
+    "prob": 1.0,
+    "level": 5
+  },
+  {
+    "name": "RatHill",
+    "monster": "Rat",
+    "y": 0.0,
+    "area": {
+      "x0": 92.0,
+      "z0": 40.0,
+      "x1": 124.0,
+      "z1": 60.0
+    },
+    "max": 4,
+    "interval": 8.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "GoblinCamp_South",
+    "monster": "Goblin",
+    "y": 0.0,
+    "area": {
+      "x0": 12.0,
+      "z0": 92.0,
+      "x1": 56.0,
+      "z1": 120.0
+    },
+    "max": 4,
+    "interval": 20.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "SnakeNest_SouthEast",
+    "monster": "Snake",
+    "y": 0.0,
+    "area": {
+      "x0": 80.0,
+      "z0": 80.0,
+      "x1": 120.0,
+      "z1": 120.0
+    },
+    "max": 4,
+    "interval": 15.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "SlimeMeadow_East",
+    "monster": "Slime",
+    "y": 0.0,
+    "area": {
+      "x0": 70.0,
+      "z0": 64.0,
+      "x1": 88.0,
+      "z1": 78.0
+    },
+    "max": 3,
+    "interval": 15.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "WitchHut",
+    "monster": "Witch",
+    "y": 0.0,
+    "area": {
+      "x": -43.0,
+      "z": 113.0,
+      "radius": 7.0
+    },
+    "max": 1,
+    "interval": 300.0,
+    "prob": 1.0,
+    "level": 5
+  },
+  {
+    "name": "Troll_33_45",
+    "monster": "Troll",
+    "y": 14.6,
+    "area": {
+      "x0": 30.5,
+      "z0": 174.0,
+      "x1": 41.0,
+      "z1": 179.0
+    },
+    "max": 1,
+    "interval": 5.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "Troll_33_43",
+    "monster": "Troll",
+    "y": 14.6,
+    "area": {
+      "x0": 30.0,
+      "z0": 169.0,
+      "x1": 38.5,
+      "z1": 172.5
+    },
+    "max": 1,
+    "interval": 5.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "Troll_36_46",
+    "monster": "Troll",
+    "y": 10.6,
+    "area": {
+      "x0": 31.0,
+      "z0": 168.5,
+      "x1": 41.0,
+      "z1": 178.5
+    },
+    "max": 3,
+    "interval": 5.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "Troll_31_51",
+    "monster": "Troll",
+    "y": 1.6,
+    "area": {
+      "x0": 29.5,
+      "z0": 168.5,
+      "x1": 38.5,
+      "z1": 177.5
+    },
+    "max": 1,
+    "interval": 5.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "Troll_45_49",
+    "monster": "Troll",
+    "y": 6.0,
+    "area": {
+      "x0": 30.0,
+      "z0": 168.5,
+      "x1": 41.0,
+      "z1": 179.5
+    },
+    "max": 2,
+    "interval": 5.0,
+    "prob": 1.0,
+    "level": 1
+  }
+]

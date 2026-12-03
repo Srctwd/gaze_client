@@ -113,6 +113,43 @@ func _entry_json(e: Dictionary) -> String:
 	return "{ " + ", ".join(parts) + " }"
 
 
+# Fragment import: merges the entities saved next to `fragment_path`, shifted
+# by (offset_x, offset_z). An existing entity of the same type on the same spot
+# is replaced, so importing the same fragment twice doesn't duplicate it.
+# Incoming chests always get fresh ids: the fragment numbered its own, and
+# an id must never be reused (it keys who has looted the chest).
+# Returns how many were imported.
+func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int:
+	var f := FileAccess.open(path_for(fragment_path), FileAccess.READ)
+	if f == null: return 0
+	var data = JSON.parse_string(f.get_as_text())
+	if not data is Array: return 0
+	var incoming: Array = []
+	for e in data:
+		if not (e is Dictionary and (e as Dictionary).has("x") and (e as Dictionary).has("z")): continue
+		var d := _normalized(e as Dictionary)
+		d["x"] = snappedf(float(d["x"]) + offset_x, 0.1)
+		d["z"] = snappedf(float(d["z"]) + offset_z, 0.1)
+		incoming.append(d)
+	var next_id := _next_chest_id()  # before any removal, so a replaced chest's id isn't handed out again
+	for d in incoming:
+		var p := Vector2(float(d["x"]), float(d["z"]))
+		var i := entities.size() - 1
+		while i >= 0:
+			var o := entities[i] as Dictionary
+			if o["type"] == d["type"] and Vector2(float(o["x"]), float(o["z"])).distance_to(p) < 0.15:
+				entities.remove_at(i)
+			i -= 1
+	for d in incoming:
+		if d["type"] == "Chest":
+			d["id"] = next_id
+			next_id += 1
+		entities.append(d)
+	selected = -1
+	rebuild()
+	return incoming.size()
+
+
 # JSON numbers load as floats — keep counts and ids as ints so the file round-trips cleanly.
 func _normalized(e: Dictionary) -> Dictionary:
 	var out := e.duplicate(true)

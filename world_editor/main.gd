@@ -143,6 +143,11 @@ func _ready() -> void:
 		for ev in InputMap.action_get_events(action):
 			if ev is InputEventKey and (ev.keycode == KEY_SPACE or ev.physical_keycode == KEY_SPACE):
 				InputMap.action_erase_event(action, ev)
+	# Side panel buttons, dropdowns and lists never take the keyboard: a
+	# focused ItemList/OptionButton jumps to the item starting with a typed
+	# letter (so WASD flying picked list entries) and eats the arrow keys.
+	# Mouse clicks still work on them; text fields keep focus as usual.
+	get_tree().node_added.connect(_no_key_focus_in_side_panel)
 	_cam = Camera3D.new()
 	add_child(_cam)
 	_apply_camera()
@@ -465,6 +470,7 @@ func _build_import_dialog(ui: CanvasLayer) -> Panel:
 	var layer_labels := [
 		["terrain", "Terrain"], ["objects", "Static Objects"],
 		["walls", "Walls"], ["water", "Water"], ["props", "Props"],
+		["spawns", "Spawners"], ["entities", "Entities"],
 	]
 	for pair in layer_labels:
 		var cb := CheckBox.new()
@@ -554,6 +560,12 @@ func _do_import(offset_x: float, offset_z: float) -> void:
 	var result   := _wd.import_from(frag, offset_x, offset_z, layers)
 	var imported := result.imported as Dictionary
 	var warnings := result.warnings as Array
+	# Spawners and entities aren't in the .bin — they live in the fragment's
+	# sidecar files, which the tools that own them merge in.
+	imported["spawns"] = _spawn_tool.import_from(_pending_import_path, offset_x, offset_z) \
+		if layers.get("spawns", false) else 0
+	imported["entities"] = _entity_tool.import_from(_pending_import_path, offset_x, offset_z) \
+		if layers.get("entities", false) else 0
 
 	for child in _terrain.get_children():
 		child.queue_free()
@@ -563,9 +575,10 @@ func _do_import(offset_x: float, offset_z: float) -> void:
 	for t in _tools():
 		t.on_world_changed()
 
-	var summary := "Imported %s: %d chunks, %d objects, %d walls, %d water, %d props" % [
+	var summary := "Imported %s: %d chunks, %d objects, %d walls, %d water, %d props, %d spawners, %d entities" % [
 		_pending_import_path.get_file(), imported.terrain as int, imported.objects as int,
 		imported.walls as int, imported.water as int, imported.props as int,
+		imported.spawns as int, imported.entities as int,
 	]
 	if not warnings.is_empty():
 		summary += " (%d warning%s — see console)" % [warnings.size(), "" if warnings.size() == 1 else "s"]
@@ -1700,8 +1713,19 @@ func _pick_side_page(idx: int) -> void:
 
 # The right side panel: a dropdown of pages (Menu, Terrain, then one per
 # place tool) above the chosen page. Esc shows / hides it.
+func _no_key_focus_in_side_panel(node: Node) -> void:
+	if not node is Control or node is LineEdit or node is TextEdit: return
+	var p := node
+	while p != null:
+		if p.has_meta("no_key_focus"):
+			(node as Control).focus_mode = Control.FOCUS_NONE
+			return
+		p = p.get_parent()
+
+
 func _build_side_panel(ui: CanvasLayer) -> Panel:
 	var panel := Panel.new()
+	panel.set_meta("no_key_focus", true)  # see _no_key_focus_in_side_panel
 	panel.anchor_left   = 1.0; panel.anchor_right  = 1.0
 	panel.anchor_top    = 0.0; panel.anchor_bottom = 1.0
 	panel.offset_left   = -320; panel.offset_right  = 0
