@@ -23,6 +23,7 @@ var _line_edit:  LineEdit
 var _label:      RichTextLabel
 var _hide_timer: Timer
 var _typing      := false
+var _debug_label: Label  # /debug FPS overlay, created on first use
 
 func _ready() -> void:
 	_setup_input_capture()
@@ -73,6 +74,8 @@ func _setup_hide_timer() -> void:
 func _process(_delta: float) -> void:
 	if _label.visible:
 		_center_label()
+	if _debug_label and _debug_label.visible:
+		_debug_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
 func _center_label() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
@@ -111,9 +114,36 @@ func _on_text_submitted(final_text: String) -> void:
 	if final_text.is_empty():
 		_label.visible = false
 		return
+	if final_text.begins_with("/") and _run_client_command(final_text):
+		_label.visible = false
+		return
 	_set_label_text(final_text, LABEL_SENT_COLOR)  # spoken (sent) text reads differently from text still being typed
 	_hide_timer.start()
 	Network.send(Protocol.pkt_chat_say(final_text))
+
+# Client-only slash commands, never sent to the server. Returns false for an
+# unknown command, which then goes out as ordinary chat.
+func _run_client_command(text: String) -> bool:
+	match text.to_lower():
+		"/debug":
+			_toggle_debug_overlay()
+			return true
+	return false
+
+func _toggle_debug_overlay() -> void:
+	if _debug_label == null:
+		_debug_label = Label.new()
+		_debug_label.position = Vector2(8, 8)
+		_debug_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_debug_label.add_theme_font_size_override("font_size", LABEL_FONT_SIZE)
+		_debug_label.add_theme_constant_override("outline_size", 3)
+		_debug_label.add_theme_color_override("font_outline_color", Color.BLACK)
+		_debug_label.visible = false
+		var layer := CanvasLayer.new()
+		layer.layer = 100
+		layer.add_child(_debug_label)
+		add_child(layer)
+	_debug_label.visible = not _debug_label.visible
 
 func _on_focus_exited() -> void:
 	if _typing:
