@@ -11,3 +11,6 @@ __pycache__/
 
 # local tool settings
 .claude/settings.local.json
+
+# The world is built by make_village.py + editor edits; deployed with scp, not git.
+/world.bin
