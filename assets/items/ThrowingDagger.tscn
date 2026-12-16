@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://codmrqeh78cbx"]
 
-[ext_resource type="PackedScene" uid="uid://cyj7cd86k3687" path="res://assets/meshes/ThrowingKnife.glb" id="1"]
+[ext_resource type="PackedScene" uid="uid://cyj7cd86k3687" path="res://assets/items/models/ThrowingKnife.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 [ext_resource type="PackedScene" path="res://assets/projectiles/Dagger.tscn" id="3"]
 

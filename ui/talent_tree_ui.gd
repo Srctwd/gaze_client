@@ -32,11 +32,11 @@ const _ZOOM_STEP := 1.1
 const _FIT_MIN_ZOOM := 0.8
 const _HINT := "Drag to pan, scroll to zoom."
 
-# A talent's icon is res://assets/talent_icons/<key>.png (e.g. Flames ->
+# A talent's icon is res://assets/ui/talent_icons/<key>.png (e.g. Flames ->
 # talent_icons/Flames.png), derived from the talent's own key — drop a
 # matching PNG in place and it's picked up automatically, no lookup table
 # to maintain.
-const _ICON_DIR := "res://assets/talent_icons/"
+const _ICON_DIR := "res://assets/ui/talent_icons/"
 
 var _tree := TalentTree.new()
 

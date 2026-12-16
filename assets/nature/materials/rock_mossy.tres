@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/rock01_RockMossy0033_1_350.jpg" id="1_p5qqg"]
+
+[resource]
+resource_name = "Material.002"
+cull_mode = 2
+albedo_texture = ExtResource("1_p5qqg")
+metallic = 0.4
+roughness = 0.5

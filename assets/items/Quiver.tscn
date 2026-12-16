@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://bnw5rbu18i0j8" path="res://assets/items/models/quiver.glb" id="model"]
+[ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="script"]
+
+[node name="Quiver" instance=ExtResource("model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+script = ExtResource("script")
+
+
+[node name="HandGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -0.07)
+
+[node name="FirstPersonGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, -0.07)
+
+[node name="BackGrip" type="Marker3D" parent="."]
+transform = Transform3D(-0.9063078, -0.4226183, 0, -0.4226183, 0.9063078, 0, 0, 0, -1, -0.0894, 0.2524, -0.07)

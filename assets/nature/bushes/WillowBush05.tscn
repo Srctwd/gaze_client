@@ -1,0 +1,5 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://cmjq07t0rh8eh" path="res://assets/nature/bushes/WillowBush05.glb" id="1_model"]
+
+[node name="WillowBush05" instance=ExtResource("1_model")]

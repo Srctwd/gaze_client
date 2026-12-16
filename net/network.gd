@@ -47,6 +47,12 @@ var _peer: ENetPacketPeer
 # can't be opened until the old one's disconnect has actually completed.
 var _reconnect_on_disconnect := false
 
+# Item def id of the ammo the FreeAimShot being emitted spent (0 = none or not
+# sent). Read by free_aim_shot handlers during the emit, so the signal's
+# arity (and every handler) stays as is. Optional trailing u16 of the packet:
+# servers that don't send it leave 0 and the weapon's own projectile shows.
+var free_aim_ammo_def := 0
+
 # Called by the game scene (main.gd), not on autoload, so other scenes in this
 # project (world_editor) don't dial the server. A no-op once the host exists:
 # the reloaded scene after logout() keeps the connection logout() reopened.
@@ -184,7 +190,8 @@ func _parse(data: PackedByteArray) -> void:
 			for i in _unlocked_count:
 				_unlocked.append(data[_at + i])
 			talent_synced.emit(_points, _skill_points, _skill_levels, _learned, _levels, _unlocked)
-		0x17: # FreeAimShot: actor(u32) origin(f32×3) yaw(f32) pitch(f32) speed(f32) max_range(f32) effect(u8)
+		0x17: # FreeAimShot: actor(u32) origin(f32×3) yaw(f32) pitch(f32) speed(f32) max_range(f32) effect(u8) [ammo_def(u16)]
+			free_aim_ammo_def = data.decode_u16(34) if data.size() >= 36 else 0
 			free_aim_shot.emit(data.decode_u32(1),
 				Vector3(data.decode_float(5), data.decode_float(9), data.decode_float(13)),
 				data.decode_float(17), data.decode_float(21), data.decode_float(25), data.decode_float(29),

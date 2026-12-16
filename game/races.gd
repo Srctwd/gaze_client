@@ -7,13 +7,13 @@ class_name Races
 # server applies the real ones.
 const ALL := [
 	{ "name": "Human",     "hp": 10.0, "hp_multi": 1.0, "mana": 10.0, "mana_multi": 1.0, "swim": 0.40, "climb": 0.3,
-	  "models": ["res://assets/monsters/HumanMale.tscn", "res://assets/monsters/HumanFemale.tscn"],
+	  "models": ["res://assets/characters/human_male/HumanMale.tscn", "res://assets/characters/human_female/HumanFemale.tscn"],
 	  "blurb": "Even-handed in body and mind." },
 	{ "name": "Homunculi", "hp": 5.0,  "hp_multi": 0.8, "mana": 15.0, "mana_multi": 1.2, "swim": 0.45, "climb": 0.25,
-	  "models": ["res://assets/monsters/Homunculus.tscn"],
+	  "models": ["res://assets/characters/homunculus/Homunculus.tscn"],
 	  "blurb": "Frail, but brimming with mana." },
 	{ "name": "Elf",       "hp": 7.5,  "hp_multi": 0.9, "mana": 12.5, "mana_multi": 1.1, "swim": 0.50, "climb": 0.3,
-	  "models": ["res://assets/monsters/ElfMale.tscn", "res://assets/monsters/ElfFemale.tscn"],
+	  "models": ["res://assets/characters/elf_male/ElfMale.tscn", "res://assets/characters/elf_female/ElfFemale.tscn"],
 	  "blurb": "Leans toward magic, swims well." },
 	{ "name": "Orc",       "hp": 12.5, "hp_multi": 1.1, "mana": 7.5,  "mana_multi": 0.9, "swim": 0.35, "climb": 0.3,
 	  "blurb": "Tough, with little patience for spells." },
@@ -28,7 +28,7 @@ const SEX_NAMES := ["Male", "Female"]
 
 # Bodies by sex for races without "models" of their own yet, and for unknown
 # ids. A race with a single model uses it for both sexes.
-const _DEFAULT_MODELS := ["res://assets/monsters/HumanMale.tscn", "res://assets/monsters/HumanFemale.tscn"]
+const _DEFAULT_MODELS := ["res://assets/characters/human_male/HumanMale.tscn", "res://assets/characters/human_female/HumanFemale.tscn"]
 
 
 # `race`: races.json id (-1 / unknown = the default human body);

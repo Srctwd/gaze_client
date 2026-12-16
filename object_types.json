@@ -2,7 +2,7 @@
   {
     "id": 0,
     "name": "Tree",
-    "mesh": "res://assets/meshes/tree01.glb",
+    "mesh": "res://assets/nature/trees/Tree01.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.42
@@ -10,7 +10,7 @@
   {
     "id": 1,
     "name": "Rock",
-    "mesh": "res://assets/meshes/rock01.glb",
+    "mesh": "res://assets/nature/rocks/Rock01.tscn",
     "collision_ratio": 1.1,
     "height_ratio": 1.2,
     "scale_ratio": 1.1
@@ -18,7 +18,7 @@
   {
     "id": 2,
     "name": "FrozenStarlight",
-    "mesh": "res://assets/props/frozenstarlight.tscn",
+    "mesh": "res://assets/props/frozen_starlight/frozenstarlight.tscn",
     "collision_ratio": 0.25,
     "height_ratio": 2.0,
     "scale_ratio": 1.0
@@ -26,7 +26,7 @@
   {
     "id": 7,
     "name": "Tree02",
-    "mesh": "res://assets/meshes/tree02.glb",
+    "mesh": "res://assets/nature/trees/Tree02.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.21
@@ -34,7 +34,7 @@
   {
     "id": 8,
     "name": "Tree02_b",
-    "mesh": "res://assets/meshes/tree02_b.glb",
+    "mesh": "res://assets/nature/trees/Tree02B.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.21
@@ -42,7 +42,7 @@
   {
     "id": 9,
     "name": "Tree03",
-    "mesh": "res://assets/meshes/tree03.glb",
+    "mesh": "res://assets/nature/trees/Tree03.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.21
@@ -50,7 +50,7 @@
   {
     "id": 10,
     "name": "Tree03_b",
-    "mesh": "res://assets/meshes/tree03_b.glb",
+    "mesh": "res://assets/nature/trees/Tree03B.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.21
@@ -58,7 +58,7 @@
   {
     "id": 11,
     "name": "Tree04",
-    "mesh": "res://assets/meshes/tree04.glb",
+    "mesh": "res://assets/nature/trees/Tree04.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.42
@@ -66,7 +66,7 @@
   {
     "id": 12,
     "name": "Tree05",
-    "mesh": "res://assets/meshes/tree05.glb",
+    "mesh": "res://assets/nature/trees/Tree05.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.42
@@ -74,15 +74,15 @@
   {
     "id": 13,
     "name": "CoconutTree",
-    "mesh": "res://assets/meshes/CoconutTree.glb",
-    "collision_ratio": 0.21,
-    "height_ratio": 2.5,
-    "scale_ratio": 0.42
+    "mesh": "res://assets/nature/trees/CoconutTree.tscn",
+    "collision_ratio": 0.125,
+    "height_ratio": 2.0,
+    "scale_ratio": 0.25
   },
   {
     "id": 14,
     "name": "CoconutBush",
-    "mesh": "res://assets/meshes/CoconutBush.glb",
+    "mesh": "res://assets/nature/bushes/CoconutBush.tscn",
     "collision_ratio": 0.21,
     "height_ratio": 2.5,
     "scale_ratio": 0.42
@@ -90,26 +90,137 @@
   {
     "id": 15,
     "name": "OakTree",
-    "mesh": "res://assets/meshes/OakTree.glb",
-    "collision_ratio": 0.21,
-    "height_ratio": 2.5,
-    "scale_ratio": 0.42
+    "mesh": "res://assets/nature/trees/OakTree.tscn",
+    "collision_ratio": 0.15,
+    "height_ratio": 1.5,
+    "scale_ratio": 0.3
   },
   {
     "id": 16,
     "name": "WillowTree",
-    "mesh": "res://assets/meshes/WillowTree.glb",
-    "collision_ratio": 0.21,
-    "height_ratio": 2.5,
-    "scale_ratio": 0.42
+    "mesh": "res://assets/nature/trees/WillowTree.tscn",
+    "collision_ratio": 0.225,
+    "height_ratio": 1.6,
+    "scale_ratio": 0.45
   },
   {
     "id": 17,
     "name": "WillowTreeTrunk",
-    "mesh": "res://assets/meshes/WillowTreeTrunk.glb",
-    "collision_ratio": 0.21,
-    "height_ratio": 2.5,
-    "scale_ratio": 0.42
+    "mesh": "res://assets/nature/trees/WillowTreeTrunk.tscn",
+    "collision_ratio": 0.225,
+    "height_ratio": 1.6,
+    "scale_ratio": 0.45
+  },
+  {
+    "id": 18,
+    "name": "WillowTrunk",
+    "mesh": "res://assets/nature/trees/WillowTrunk.tscn",
+    "collision_ratio": 0.43,
+    "height_ratio": 0.8,
+    "scale_ratio": 0.43
+  },
+  {
+    "id": 19,
+    "name": "ExtraBush",
+    "mesh": "res://assets/nature/bushes/ExtraBush.tscn",
+    "collision_ratio": 0.5,
+    "height_ratio": 1.3,
+    "scale_ratio": 0.5
+  },
+  {
+    "id": 20,
+    "name": "OakBush",
+    "mesh": "res://assets/nature/bushes/OakBush.tscn",
+    "collision_ratio": 0.34,
+    "height_ratio": 1.4,
+    "scale_ratio": 0.34
+  },
+  {
+    "id": 21,
+    "name": "PalmBush",
+    "mesh": "res://assets/nature/bushes/PalmBush.tscn",
+    "collision_ratio": 0.44,
+    "height_ratio": 1.6,
+    "scale_ratio": 0.44
+  },
+  {
+    "id": 22,
+    "name": "WillowBush01",
+    "mesh": "res://assets/nature/bushes/WillowBush01.tscn",
+    "collision_ratio": 0.31,
+    "height_ratio": 1.28,
+    "scale_ratio": 0.31
+  },
+  {
+    "id": 23,
+    "name": "WillowBush02",
+    "mesh": "res://assets/nature/bushes/WillowBush02.tscn",
+    "collision_ratio": 0.3,
+    "height_ratio": 1.42,
+    "scale_ratio": 0.3
+  },
+  {
+    "id": 24,
+    "name": "WillowBush03",
+    "mesh": "res://assets/nature/bushes/WillowBush03.tscn",
+    "collision_ratio": 0.31,
+    "height_ratio": 1.46,
+    "scale_ratio": 0.31
+  },
+  {
+    "id": 25,
+    "name": "WillowBush04",
+    "mesh": "res://assets/nature/bushes/WillowBush04.tscn",
+    "collision_ratio": 0.3,
+    "height_ratio": 0.9,
+    "scale_ratio": 0.3
+  },
+  {
+    "id": 26,
+    "name": "WillowBush05",
+    "mesh": "res://assets/nature/bushes/WillowBush05.tscn",
+    "collision_ratio": 0.35,
+    "height_ratio": 0.92,
+    "scale_ratio": 0.35
+  },
+  {
+    "id": 27,
+    "name": "Rocks00",
+    "mesh": "res://assets/nature/rocks/Rocks00.tscn",
+    "collision_ratio": 1.0,
+    "height_ratio": 1.6,
+    "scale_ratio": 1.0
+  },
+  {
+    "id": 28,
+    "name": "Rocks01",
+    "mesh": "res://assets/nature/rocks/Rocks01.tscn",
+    "collision_ratio": 0.35,
+    "height_ratio": 0.43,
+    "scale_ratio": 0.35
+  },
+  {
+    "id": 29,
+    "name": "Rocks02",
+    "mesh": "res://assets/nature/rocks/Rocks02.tscn",
+    "collision_ratio": 0.35,
+    "height_ratio": 0.61,
+    "scale_ratio": 0.35
+  },
+  {
+    "id": 30,
+    "name": "Rocks03",
+    "mesh": "res://assets/nature/rocks/Rocks03.tscn",
+    "collision_ratio": 0.16,
+    "height_ratio": 0.26,
+    "scale_ratio": 0.16
+  },
+  {
+    "id": 31,
+    "name": "Parasol",
+    "mesh": "res://assets/props/parasol/Parasol.tscn",
+    "collision_ratio": 0.08,
+    "height_ratio": 2.4,
+    "scale_ratio": 0.08
   }
-
 ]

@@ -16,6 +16,9 @@ const Ps2Materials := preload("res://ps2/ps2_materials.gd")
 
 ## The material name (Blender's) of clothes' surfaces that are skin.
 const SKIN_MATERIAL := "Skin"
+## Body surfaces that are never skin (e.g. new_human_male's hair, coloured
+## by its own hair_style.gd).
+const NOT_SKIN := ["Hair"]
 
 # {mi, surface, tinted (opaque), blended (see-through), depth}
 var _surfaces: Array[Dictionary] = []
@@ -47,6 +50,8 @@ func _add(mi: MeshInstance3D, skin_only: bool) -> bool:
 		if not Ps2Materials.is_model(mat):
 			continue
 		if skin_only and mat.resource_name != SKIN_MATERIAL:
+			continue
+		if mat.resource_name in NOT_SKIN:
 			continue
 		var tinted := mat.duplicate() as ShaderMaterial
 		tinted.render_priority = 1

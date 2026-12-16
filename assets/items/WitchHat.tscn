@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" uid="uid://djfxisv0gufdx" path="res://assets/meshes/witch_hat.glb" id="1"]
+[ext_resource type="PackedScene" uid="uid://djfxisv0gufdx" path="res://assets/items/models/witch_hat.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 
 [node name="WitchHat" instance=ExtResource("1")]

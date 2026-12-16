@@ -14,7 +14,7 @@ extends "res://world_editor/tools/place_tool.gd"
 #    "area": {"x","z","radius"} | {"x0","z0","x1","z1"},
 #    "max", "interval", "prob", "level"}
 
-const PORTAL_SCENE := preload("res://assets/effects/portal.tscn")
+const PORTAL_SCENE := preload("res://assets/effects/portal/portal.tscn")
 const LINE_COLOR   := Color(1.0, 0.35, 0.2, 0.9)
 const SEL_COLOR    := Color(1.0, 0.9, 0.2, 1.0)
 const GHOST_COLOR  := Color(0.4, 1.0, 0.4, 0.6)
@@ -23,6 +23,7 @@ var wd: EditorWorldData
 var spawns: Array = []        # Array[Dictionary], entries as above
 var selected: int = -1
 var monsters: PackedStringArray = []
+var _monster_models: Dictionary = {}   # monster type -> its scene under res://assets/monsters ("" = none found)
 
 # Settings for the next placed spawner — also what the panel edits on the
 # selected one.
@@ -40,17 +41,15 @@ var _ghost: Node3D
 var _ghost_ring: MeshInstance3D
 var _ghost_rect: Array = []   # 4 edge MeshInstance3D
 var _ghost_label: Label3D
-var _list: ItemList
-var _fields: Dictionary = {}  # field name -> Control
+var _ui: Dictionary = {}       # page widgets by name (empty until build_page)
+var _rows: PackedInt32Array = []  # list row -> index in spawns (the list can be filtered)
 var _syncing := false         # true while _sync_fields writes to the widgets
 var _dragging := false        # LMB went down on empty ground: a click places a circle, a drag a rectangle
 var _drag_start := Vector3.ZERO
 
 
 func _ready() -> void:
-	_markers = AoiSet.new()
-	add_child(_markers)
-	_markers.setup(func(): return spawns, _footprint, _build_marker)
+	_markers = make_aoi(self, func(): return spawns, _footprint, _build_marker)
 	_build_ghost()
 	_load_monster_names()
 
@@ -58,22 +57,24 @@ func _ready() -> void:
 # ── data ─────────────────────────────────────────────────────────────────────
 
 func _load_monster_names() -> void:
-	var path := ProjectSettings.globalize_path("res://").path_join("../stone_gaze/monster_types.json")
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		push_error("SpawnTool: cannot open " + path)
-		return
-	var data = JSON.parse_string(f.get_as_text())
-	if data is Array:
-		for m in data:
-			if m is Dictionary and (m as Dictionary).has("type"):
-				monsters.append((m as Dictionary)["type"] as String)
+	for m in EdFiles.stone_gaze_json("monster_types.json"):
+		var d := m as Dictionary
+		if not d.has("type"): continue
+		var t := str(d["type"])
+		monsters.append(t)
+		_monster_models[t] = str(d.get("model", t))
 	if not monsters.is_empty() and not monster in monsters:
 		monster = monsters[0]
 
 
+# The model scene a monster type is drawn with (thumbnail in the picker).
+func _monster_scene(t: String) -> String:
+	var model := str(_monster_models.get(t, t))
+	return EdAssetCatalog.resolve(model + ".tscn", "monsters")
+
+
 static func path_for(world_path: String) -> String:
-	return world_path.get_basename() + ".spawns.json"
+	return EdFiles.sidecar_path(world_path, ".spawns.json")
 
 
 func setup(world: EditorWorldData) -> void:
@@ -86,23 +87,14 @@ func setup(world: EditorWorldData) -> void:
 func load_for(world_path: String) -> int:
 	spawns.clear()
 	selected = -1
-	var f := FileAccess.open(path_for(world_path), FileAccess.READ)
-	if f != null:
-		var data = JSON.parse_string(f.get_as_text())
-		if data is Array:
-			for e in data:
-				if e is Dictionary: spawns.append(_normalized(e as Dictionary))
+	for e in EdFiles.read_json_array(path_for(world_path)):
+		spawns.append(_normalized(e as Dictionary))
 	rebuild()
 	return spawns.size()
 
 
 func save_for(world_path: String) -> bool:
-	var f := FileAccess.open(path_for(world_path), FileAccess.WRITE)
-	if f == null:
-		push_error("SpawnTool: cannot write " + path_for(world_path))
-		return false
-	f.store_string(JSON.stringify(spawns, "  ", false) + "\n")
-	return true
+	return EdFiles.write_text(path_for(world_path), JSON.stringify(spawns, "  ", false) + "\n")
 
 
 # Fragment import: merges the spawners saved next to `fragment_path`, shifted
@@ -111,13 +103,11 @@ func save_for(world_path: String) -> bool:
 # duplicate it. Names stay as they are, as when a spawner is moved by hand.
 # Returns how many were imported.
 func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int:
-	var f := FileAccess.open(path_for(fragment_path), FileAccess.READ)
-	if f == null: return 0
-	var data = JSON.parse_string(f.get_as_text())
-	if not data is Array: return 0
+	var data := EdFiles.read_json_array(path_for(fragment_path))
+	if data.is_empty(): return 0
 	var incoming: Array = []
 	for e in data:
-		if not (e is Dictionary and (e as Dictionary).has("area")): continue
+		if not (e as Dictionary).has("area"): continue
 		var d := _normalized(e as Dictionary)
 		var a := d["area"] as Dictionary
 		for k in ["x", "x0", "x1"]:
@@ -334,15 +324,6 @@ func _apply_to_selected() -> void:
 
 # ── visuals ──────────────────────────────────────────────────────────────────
 
-func _line_mat(color: Color) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = color
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.no_depth_test = true  # spawners stay visible through terrain and walls
-	return m
-
-
 # A torus, not a flat ring — a zero-height mesh gets culled by Forward+.
 func _ring(r: float, color: Color) -> MeshInstance3D:
 	var t := TorusMesh.new()
@@ -352,14 +333,14 @@ func _ring(r: float, color: Color) -> MeshInstance3D:
 	t.ring_segments = 4
 	var mi := MeshInstance3D.new()
 	mi.mesh = t
-	mi.material_override = _line_mat(color)
+	mi.material_override = flat_mat(color, true, false)
 	return mi
 
 
 func _edge(color: Color) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = BoxMesh.new()
-	mi.material_override = _line_mat(color)
+	mi.material_override = flat_mat(color, true, false)
 	return mi
 
 
@@ -504,102 +485,221 @@ func hide_ghost() -> void:
 
 
 # ── panel page ───────────────────────────────────────────────────────────────
+#
+#   Monster    searchable monster picker (thumbnails from assets/monsters)
+#   Settings   shape, Y, size, count, rate, level: the next spawner's, and the
+#              selected one's while one is selected (same as the scroll wheel)
+#   Selected   name, centre, size, Go to / Deselect / Delete; empty state
+#   Spawners   filterable list of every spawner in the world
+#   Controls   key/mouse reference (collapsed)
 
-func _row(vbox: VBoxContainer, label: String, ctrl: Control) -> void:
-	var row := HBoxContainer.new()
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size = Vector2(70, 0)
-	row.add_child(l)
-	ctrl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(ctrl)
-	vbox.add_child(row)
+const SHAPES := ["Circle", "Square"]   # toggle labels; shape = label.to_lower()
 
 
-func _num_edit(key: String, value: Variant, on_change: Callable) -> LineEdit:
-	var e := LineEdit.new()
-	e.text = str(value)
-	e.text_changed.connect(func(v: String):
-		if v.is_valid_float():
-			on_change.call(v)
-			_apply_to_selected()
-	)
-	_fields[key] = e
-	return e
+func page_description() -> String:
+	return "Monster spawn areas, saved next to the world as <world>.spawns.json"
 
 
 func build_page(vbox: VBoxContainer) -> void:
-	var mon := OptionButton.new()
-	for m in monsters: mon.add_item(m)
-	mon.selected = maxi(monsters.find(monster), 0)
-	mon.item_selected.connect(func(i: int):
-		monster = monsters[i]
+	_ui.clear()
+
+	var mon := EdUi.section(vbox, "Monster")
+	var picker := EdNamePicker.new(150.0, _monster_scene)
+	mon.add_child(picker)
+	picker.set_names(monsters)
+	picker.select_name(monster)
+	picker.picked.connect(func(n: String) -> void:
+		monster = n
 		_apply_to_selected()
-		ed._set_status("Spawn monster: " + monster)
-	)
-	_fields["monster"] = mon
-	_row(vbox, "Monster", mon)
+		ed._set_status("Spawn monster: " + monster))
+	_ui["picker"] = picker
+	if monsters.is_empty():
+		EdUi.hint(mon, "No monster types: ../stone_gaze/monster_types.json is missing or empty.")
 
-	var shp := OptionButton.new()
-	for sname in ["circle", "square"]: shp.add_item(sname)
-	shp.item_selected.connect(func(i: int): set_shape(["circle", "square"][i]))
-	_fields["shape"] = shp
-	_row(vbox, "Shape", shp)
+	var st := EdUi.section(vbox, "Settings")
+	_ui["target"] = EdUi.hint(st, "")
+	var shape_box := HBoxContainer.new()
+	EdUi.row(st, "Shape", shape_box)
+	_ui["shape"] = EdUi.toggle_row(shape_box, SHAPES, shape.capitalize(),
+		func(n: String) -> void:
+			set_shape(n.to_lower())
+			ed._set_status("Spawn shape: " + shape))
+	(shape_box.get_child(0) as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ui["y"] = EdUi.float_field(st, "Y", spawn_y, func(v: float) -> void:
+		spawn_y = v
+		_apply_to_selected(), -INF, INF, "Height monsters spawn at — [Scroll] ±0.2")
+	_ui["radius"] = EdUi.float_field(st, "Radius / side", radius, func(v: float) -> void:
+		radius = v
+		_apply_to_selected(), 0.5, 60.0, "Circle radius, or the side of a square — [Shift+Scroll] ±0.5")
+	_ui["max"] = EdUi.int_field(st, "Max alive", max_count, func(v: int) -> void:
+		max_count = v
+		_apply_to_selected(), 1, 999, "Most monsters of this spawner alive at once")
+	_ui["interval"] = EdUi.float_field(st, "Interval s", interval, func(v: float) -> void:
+		interval = v
+		_apply_to_selected(), 0.1, INF, "Seconds between spawn attempts")
+	_ui["prob"] = EdUi.float_field(st, "Probability", prob, func(v: float) -> void:
+		prob = v
+		_apply_to_selected(), 0.0, 1.0, "Chance (0–1) that an attempt spawns a monster")
+	_ui["level"] = EdUi.int_field(st, "Level", level, func(v: int) -> void:
+		level = v
+		_apply_to_selected(), 1, 999)
 
-	_row(vbox, "Y", _num_edit("y", spawn_y, func(v: String): spawn_y = float(v)))
-	_row(vbox, "Max", _num_edit("max", max_count, func(v: String): max_count = maxi(int(v), 1)))
-	_row(vbox, "Interval", _num_edit("interval", interval, func(v: String): interval = maxf(float(v), 0.1)))
-	_row(vbox, "Prob", _num_edit("prob", prob, func(v: String): prob = clampf(float(v), 0.0, 1.0)))
-	_row(vbox, "Level", _num_edit("level", level, func(v: String): level = maxi(int(v), 1)))
-	_row(vbox, "Radius/side", _num_edit("radius", radius, func(v: String): radius = clampf(float(v), 0.5, 60.0)))
+	var sel := EdUi.section(vbox, "Selected spawner")
+	_ui["sel_empty"] = EdUi.hint(sel, "Nothing selected. Click a spawner in the 3D view or in the list below; the settings above then edit it.")
+	var box := VBoxContainer.new()
+	sel.add_child(box)
+	_ui["sel_box"] = box
+	_ui["name"] = EdUi.text_field(box, "Name", "", Callable(), "spawner name",
+		func(t: String) -> void: _rename_selected(t))
+	_ui["centre"] = EdUi.float_fields_row(box, "Centre X / Z", [
+		[0.0, func(v: float) -> void: _set_centre(v, NAN), -INF, INF, "X of the centre"],
+		[0.0, func(v: float) -> void: _set_centre(NAN, v), -INF, INF, "Z of the centre"],
+	])
+	_ui["area"] = EdUi.hint(box, "")
+	EdUi.button_row(box, [
+		["Go to", _go_to_selected, "Fly the camera to this spawner"],
+		["Deselect", func() -> void: select(-1), "Settings then apply to new spawners only"],
+		["Delete", _delete_selected, "Remove this spawner"],
+	])
 
-	vbox.add_child(HSeparator.new())
-	_list = ItemList.new()
-	_list.custom_minimum_size = Vector2(0, 180)
-	_list.item_selected.connect(func(i: int): select(i))
-	vbox.add_child(_list)
+	var lst := EdUi.section(vbox, "Spawners")
+	var filter := EdUi.text_field(lst, "", "", Callable(), "Filter by name or monster…",
+		func(_t: String) -> void: _refresh_list())
+	filter.clear_button_enabled = true
+	_ui["filter"] = filter
+	_ui["count"] = EdUi.hint(lst, "")
+	var list := EdUi.item_list(lst, 180.0)
+	list.item_selected.connect(func(r: int) -> void:
+		if r < _rows.size(): select(_rows[r]))
+	list.item_activated.connect(func(r: int) -> void:
+		if r < _rows.size():
+			select(_rows[r])
+			_go_to_selected())
+	_ui["list"] = list
 
-	var btns := HBoxContainer.new()
-	var del := Button.new()
-	del.text = "Delete selected"
-	del.pressed.connect(func(): remove(selected))
-	btns.add_child(del)
-	var desel := Button.new()
-	desel.text = "Deselect"
-	desel.pressed.connect(func(): select(-1))
-	btns.add_child(desel)
-	vbox.add_child(btns)
-
-	vbox.add_child(HSeparator.new())
-	var hint := Label.new()
-	hint.text = "[LMB] click: circle (radius) or square (side = radius) spawner, per Shape  ·  drag: rectangle\nPlacement snaps to the grid — hold [Alt] to place freely\n[Arrows] move the selected one a grid cell ([Alt]: 0.1)\n[LMB] inside an existing one: select it — the fields above then edit it\n[Scroll] Y ±0.2 (also moves the selected one)   [Shift+Scroll] radius (also resizes the selected one)\n[Del] remove the one under the cursor\nThe preview sits at Y, under the cursor. Monsters spawn at exactly Y and fall with gravity; below the terrain they're put on top of it\nSaved with the world as <world>.spawns.json — deploy it as spawns.json"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	vbox.add_child(hint)
+	var keys := EdUi.section(vbox, "Controls", true)
+	EdUi.hint(keys, "[LMB] click: a circle (radius) or square (side = radius) spawner, per Shape   [LMB drag] a rectangle\n" +
+		"[LMB] inside an existing one: select it\n" +
+		"Placement snaps to the grid; hold [Alt] to place freely\n" +
+		"[Arrows] move the selected one a grid cell ([Alt]: 0.1)\n" +
+		"[Scroll] Y ±0.2   [Shift+Scroll] radius (both also change the selected one)\n" +
+		"[Del] remove the one under the cursor\n" +
+		"The preview sits at Y under the cursor. Monsters spawn at exactly Y and fall with gravity; below the terrain they're put on top of it.\n" +
+		"Saved with the world as <world>.spawns.json; deploy it as spawns.json.")
+	_sync_fields()
 	_refresh_list()
 
 
+func on_page_shown() -> void:
+	_sync_fields()
+	_refresh_list()
+
+
+func _has_selection() -> bool:
+	return selected >= 0 and selected < spawns.size()
+
+
+func _rename_selected(t: String) -> void:
+	var n := t.strip_edges()
+	if not _has_selection() or n.is_empty(): return
+	(spawns[selected] as Dictionary)["name"] = n
+	rebuild()
+
+
+# Centre field edits: moves the selected spawner so its centre is (x, z);
+# NAN keeps that axis.
+func _set_centre(x: float, z: float) -> void:
+	if _syncing or not _has_selection(): return
+	var c := center_of(spawns[selected] as Dictionary)
+	move_selected(0.0 if is_nan(x) else x - c.x, 0.0 if is_nan(z) else z - c.y)
+
+
+func _go_to_selected() -> void:
+	if not _has_selection(): return
+	var e := spawns[selected] as Dictionary
+	var c := center_of(e)
+	var r := _footprint(e)
+	ed._cam.focus_on(Vector3(c.x, float(e["y"]), c.y), maxf(maxf(r.size.x, r.size.y) * 1.5, 8.0))
+
+
+func _delete_selected() -> void:
+	if not _has_selection(): return
+	var removed := (spawns[selected] as Dictionary)["name"] as String
+	remove(selected)
+	ed._set_status("Spawner removed: " + removed)
+
+
+static func _area_text(a: Dictionary) -> String:
+	if a.has("radius"): return "Circle, radius %s" % EdUi.fmt(float(a["radius"]))
+	var w := float(a["x1"]) - float(a["x0"])
+	var d := float(a["z1"]) - float(a["z0"])
+	if _is_square(a): return "Square, side %s" % EdUi.fmt(w)
+	return "Rectangle %s × %s (drawn by dragging; Radius doesn't resize it)" % [EdUi.fmt(w), EdUi.fmt(d)]
+
+
 func _refresh_list() -> void:
-	if _list == null: return
-	_list.clear()
-	for e in spawns:
-		var d := e as Dictionary
-		_list.add_item("%s  (%s ×%d, y=%.1f)" % [d["name"], d["monster"], d["max"], d["y"]])
-	if selected >= 0 and selected < _list.item_count:
-		_list.select(selected)
+	var list := _ui.get("list") as ItemList
+	if list == null: return
+	list.clear()
+	_rows.clear()
+	var q := (_ui["filter"] as LineEdit).text.strip_edges().to_lower()
+	for i in spawns.size():
+		var d := spawns[i] as Dictionary
+		if not q.is_empty() and not (str(d["name"]).to_lower().contains(q) or str(d["monster"]).to_lower().contains(q)):
+			continue
+		_rows.append(i)
+		var r := list.add_item("%s   %s ×%d  L%d  y %s" % [d["name"], d["monster"], d["max"], d["level"], EdUi.fmt(float(d["y"]))])
+		list.set_item_tooltip(r, _area_text(d["area"] as Dictionary))
+	var row := _rows.find(selected) if _has_selection() else -1
+	if row >= 0:
+		list.select(row)
+		list.ensure_current_is_visible()
+	var count := _ui["count"] as Label
+	if spawns.is_empty():
+		count.text = "No spawners yet. Click the ground in the 3D view to place one."
+	elif _rows.size() == spawns.size():
+		count.text = "%d spawner(s)" % spawns.size()
+	else:
+		count.text = "%d of %d spawner(s) match" % [_rows.size(), spawns.size()]
+	_sync_selection()
 
 
-func _sync_fields() -> void:
-	if _fields.is_empty(): return
+# The Selected section: the selected spawner's own fields, or the empty state.
+func _sync_selection() -> void:
+	if _ui.is_empty(): return
+	var has := _has_selection()
+	(_ui["sel_empty"] as Control).visible = not has
+	(_ui["sel_box"] as Control).visible = has
+	(_ui["target"] as Label).text = \
+		"Editing the selected spawner, and used for the next one you place." if has else \
+		"Used for the next spawner you place. Select one to edit it."
+	if not has: return
 	_syncing = true
-	(_fields["monster"] as OptionButton).selected = maxi(monsters.find(monster), 0)
-	(_fields["shape"] as OptionButton).selected = 1 if shape == "square" else 0
-	(_fields["y"] as LineEdit).text = str(spawn_y)
-	(_fields["max"] as LineEdit).text = str(max_count)
-	(_fields["interval"] as LineEdit).text = str(interval)
-	(_fields["prob"] as LineEdit).text = str(prob)
-	(_fields["level"] as LineEdit).text = str(level)
-	(_fields["radius"] as LineEdit).text = str(radius)
+	var e := spawns[selected] as Dictionary
+	var c := center_of(e)
+	EdUi.set_text(_ui["name"] as LineEdit, str(e["name"]))
+	var centre: Array = _ui["centre"]
+	EdUi.set_value(centre[0] as LineEdit, c.x)
+	EdUi.set_value(centre[1] as LineEdit, c.y)
+	(_ui["area"] as Label).text = _area_text(e["area"] as Dictionary)
 	_syncing = false
+
+
+# The Monster and Settings widgets show the current settings (changed by the
+# scroll wheel, selection, or the fields themselves).
+func _sync_fields() -> void:
+	if _ui.is_empty(): return
+	_syncing = true
+	(_ui["picker"] as EdNamePicker).select_name(monster)
+	EdUi.set_toggle(_ui["shape"] as Dictionary, shape.capitalize())
+	EdUi.set_value(_ui["y"] as LineEdit, spawn_y)
+	EdUi.set_value(_ui["radius"] as LineEdit, radius)
+	EdUi.set_value(_ui["max"] as LineEdit, max_count)
+	EdUi.set_value(_ui["interval"] as LineEdit, interval)
+	EdUi.set_value(_ui["prob"] as LineEdit, prob)
+	EdUi.set_value(_ui["level"] as LineEdit, level)
+	_syncing = false
+	_sync_selection()
 
 
 # ── place_tool hooks ─────────────────────────────────────────────────────────
@@ -649,11 +749,8 @@ func on_scroll(dir: int) -> void:
 # previewed there, so the ring stays under the cursor whatever the terrain
 # height (the terrain hit is somewhere else on XZ when Y is above/below it).
 func _at_spawn_y(mouse: Vector2) -> Vector3:
-	var origin := ed._cam.project_ray_origin(mouse)
-	var dir := ed._cam.project_ray_normal(mouse)
-	var t := (spawn_y - origin.y) / dir.y if absf(dir.y) > 0.0001 else -1.0
-	if t <= 0.0: return ed._raycast_or_plane(mouse)  # looking away from the plane
-	return origin + dir * t
+	var p = ed._cam.ray_at_y(mouse, spawn_y)
+	return p as Vector3 if p != null else ed._cam.raycast_or_plane(mouse)  # null: looking away from the plane
 
 
 func on_delete(_event: InputEventKey, _hit: Vector3) -> void:

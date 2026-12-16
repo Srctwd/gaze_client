@@ -1,0 +1,273 @@
+[gd_scene format=3 uid="uid://c2pmgj202td1p"]
+
+[ext_resource type="Texture2D" uid="uid://bf2l53bo06o7x" path="res://assets/effects/fire_sword/flame_circle.png" id="alt_mask"]
+[ext_resource type="Shader" uid="uid://de8m1ahxdgv8p" path="res://assets/effects/fire_sword/fire_sword_flame.gdshader" id="flame"]
+[ext_resource type="Texture2D" uid="uid://l1440w85pamx" path="res://assets/effects/fire_sword/flame_crescent.png" id="mask"]
+[ext_resource type="Texture2D" uid="uid://r6yh33awsmoe" path="res://assets/effects/fire_sword/flame_noise.png" id="noise"]
+
+[sub_resource type="ShaderMaterial" id="outer_mat"]
+render_priority = 0
+shader = ExtResource("flame")
+shader_parameter/mask_tex = ExtResource("mask")
+shader_parameter/alt_mask_tex = ExtResource("alt_mask")
+shader_parameter/alt_ratio = 0.3
+shader_parameter/noise_tex = ExtResource("noise")
+shader_parameter/random_rotation = true
+shader_parameter/grid = 32.0
+shader_parameter/distort = 0.14
+shader_parameter/noise_scale = 0.5
+shader_parameter/scroll = 1.4
+shader_parameter/erode_start = 0.06
+shader_parameter/erode_end = 0.42
+shader_parameter/rim = 0.2
+shader_parameter/rim_color = Color(0.5451, 0.1412, 0.03137, 1)
+shader_parameter/heart = 2.0
+shader_parameter/heart_color = Color(1, 0.85, 0.3, 1)
+shader_parameter/opacity = 0.5
+shader_parameter/edge_fade = 0.3
+
+[sub_resource type="Gradient" id="outer_ramp_g"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.7305, 0.06125, 0.016, 1, 0.5149, 0.016, 0.002428, 1, 0.2582, 0.01764, 0.002428, 1)
+
+[sub_resource type="GradientTexture1D" id="outer_ramp"]
+gradient = SubResource("outer_ramp_g")
+
+[sub_resource type="Curve" id="taper"]
+_data = [Vector2(0, 0.75280905), 0.0, 0.0, 0, 0, Vector2(1, 0.75280905), 0.0, 0.0, 0, 0]
+point_count = 2
+
+[sub_resource type="CurveTexture" id="taper_tex"]
+curve = SubResource("taper")
+
+[sub_resource type="ParticleProcessMaterial" id="outer"]
+emission_shape = 3
+emission_box_extents = Vector3(0.017, 0.015, 0.005)
+gravity = Vector3(0, 4, 0)
+scale_min = 0.105
+scale_max = 0.12
+scale_curve = SubResource("taper_tex")
+color_ramp = SubResource("outer_ramp")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 3.0
+turbulence_noise_speed = Vector3(0, 1.5, 0)
+turbulence_influence_min = 0.004
+turbulence_influence_max = 0.008
+
+[sub_resource type="QuadMesh" id="quad"]
+
+[sub_resource type="ShaderMaterial" id="body_mat"]
+render_priority = 0
+shader = ExtResource("flame")
+shader_parameter/mask_tex = ExtResource("mask")
+shader_parameter/alt_mask_tex = ExtResource("alt_mask")
+shader_parameter/alt_ratio = 0.3
+shader_parameter/noise_tex = ExtResource("noise")
+shader_parameter/random_rotation = true
+shader_parameter/grid = 32.0
+shader_parameter/distort = 0.12
+shader_parameter/noise_scale = 0.5
+shader_parameter/scroll = 1.4
+shader_parameter/erode_start = 0.06
+shader_parameter/erode_end = 0.6
+shader_parameter/rim = 0.0
+shader_parameter/rim_color = Color(0.55, 0.05, 0.01, 1)
+shader_parameter/heart = 0.72
+shader_parameter/heart_color = Color(1, 0.8745, 0.1725, 1)
+shader_parameter/opacity = 0.65
+shader_parameter/edge_fade = 0.3
+
+[sub_resource type="Gradient" id="body_ramp_g"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.9823, 0.4287, 0.0137, 1, 0.9131, 0.2159, 0.006049, 1, 0.7305, 0.06125, 0.016, 1)
+
+[sub_resource type="GradientTexture1D" id="body_ramp"]
+gradient = SubResource("body_ramp_g")
+
+[sub_resource type="Curve" id="center_taper"]
+_data = [Vector2(0, 0.95), 0.0, 0.0, 0, 0, Vector2(0.12, 1), 0.0, 0.0, 0, 0, Vector2(0.6, 0.9), 0.0, 0.0, 0, 0, Vector2(1, 0.77), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="CurveTexture" id="center_taper_tex"]
+curve = SubResource("center_taper")
+
+[sub_resource type="ParticleProcessMaterial" id="body"]
+emission_shape = 3
+emission_box_extents = Vector3(0.006, 0.015, 0.003)
+gravity = Vector3(0, 4, 0)
+scale_min = 0.08
+scale_max = 0.09
+scale_curve = SubResource("center_taper_tex")
+color_ramp = SubResource("body_ramp")
+
+[sub_resource type="ShaderMaterial" id="core_mat"]
+render_priority = 0
+shader = ExtResource("flame")
+shader_parameter/mask_tex = ExtResource("mask")
+shader_parameter/alt_mask_tex = ExtResource("alt_mask")
+shader_parameter/alt_ratio = 0.3
+shader_parameter/noise_tex = ExtResource("noise")
+shader_parameter/random_rotation = true
+shader_parameter/grid = 32.0
+shader_parameter/distort = 0.2
+shader_parameter/noise_scale = 0.5
+shader_parameter/scroll = 1.4
+shader_parameter/erode_start = 0.06
+shader_parameter/erode_end = 0.6
+shader_parameter/rim = 0.0
+shader_parameter/rim_color = Color(0.55, 0.05, 0.01, 1)
+shader_parameter/heart = 0.6
+shader_parameter/heart_color = Color(1, 0.9647, 0.6667, 1)
+shader_parameter/opacity = 0.8
+shader_parameter/edge_fade = 0.3
+
+[sub_resource type="Gradient" id="core_ramp_g"]
+colors = PackedColorArray(1, 0.7379, 0.02519, 1, 0.9823, 0.4287, 0.0137, 1)
+
+[sub_resource type="GradientTexture1D" id="core_ramp"]
+gradient = SubResource("core_ramp_g")
+
+[sub_resource type="Curve" id="core_taper"]
+_data = [Vector2(0, 0.98), 0.0, 0.0, 0, 0, Vector2(0.12, 1), 0.0, 0.0, 0, 0, Vector2(0.6, 0.95), 0.0, 0.0, 0, 0, Vector2(1, 0.87), 0.0, 0.0, 0, 0]
+point_count = 4
+
+[sub_resource type="CurveTexture" id="core_taper_tex"]
+curve = SubResource("core_taper")
+
+[sub_resource type="ParticleProcessMaterial" id="core"]
+emission_shape = 3
+emission_box_extents = Vector3(0.002, 0.015, 0.002)
+gravity = Vector3(0, 4, 0)
+scale_min = 0.05
+scale_max = 0.06
+scale_curve = SubResource("core_taper_tex")
+color_ramp = SubResource("core_ramp")
+
+[sub_resource type="Curve" id="lick"]
+_data = [Vector2(0, 0.5), 0.0, 0.0, 0, 0, Vector2(0.25, 1), 0.0, 0.0, 0, 0, Vector2(1, 0.3), 0.0, 0.0, 0, 0]
+point_count = 3
+
+[sub_resource type="CurveTexture" id="lick_tex"]
+curve = SubResource("lick")
+
+[sub_resource type="ParticleProcessMaterial" id="licksbackwide"]
+lifetime_randomness = 0.6
+emission_shape = 3
+emission_box_extents = Vector3(0.004, 0.015, 0.003)
+gravity = Vector3(1.3, 4, 0)
+scale_min = 0.045
+scale_max = 0.07
+scale_curve = SubResource("lick_tex")
+color_ramp = SubResource("outer_ramp")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 3.0
+turbulence_noise_speed = Vector3(0, 1.5, 0)
+turbulence_influence_min = 0.025
+turbulence_influence_max = 0.05
+
+[sub_resource type="ParticleProcessMaterial" id="licksbacklow"]
+lifetime_randomness = 0.6
+emission_shape = 3
+emission_box_extents = Vector3(0.004, 0.015, 0.003)
+gravity = Vector3(0.5, 4, 0)
+scale_min = 0.045
+scale_max = 0.07
+scale_curve = SubResource("lick_tex")
+color_ramp = SubResource("outer_ramp")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 3.0
+turbulence_noise_speed = Vector3(0, 1.5, 0)
+turbulence_influence_min = 0.0175
+turbulence_influence_max = 0.035
+
+[sub_resource type="ParticleProcessMaterial" id="licksfront"]
+lifetime_randomness = 0.6
+emission_shape = 3
+emission_box_extents = Vector3(0.004, 0.015, 0.003)
+gravity = Vector3(-0.8, 4, 0)
+scale_min = 0.045
+scale_max = 0.07
+scale_curve = SubResource("lick_tex")
+color_ramp = SubResource("outer_ramp")
+turbulence_enabled = true
+turbulence_noise_strength = 1.2
+turbulence_noise_scale = 3.0
+turbulence_noise_speed = Vector3(0, 1.5, 0)
+turbulence_influence_min = 0.0225
+turbulence_influence_max = 0.045
+
+[node name="FireSwordFlame" type="Node3D" unique_id=582905206]
+
+[node name="Outer" type="GPUParticles3D" parent="." unique_id=994489801]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0027700067, 0.215, 0)
+material_override = SubResource("outer_mat")
+cast_shadow = 0
+amount = 90
+lifetime = 0.62
+local_coords = true
+process_material = SubResource("outer")
+draw_pass_1 = SubResource("quad")
+
+[node name="Body" type="GPUParticles3D" parent="." unique_id=689795566]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.215, 0)
+sorting_offset = 0.1
+material_override = SubResource("body_mat")
+cast_shadow = 0
+amount = 90
+lifetime = 0.56
+local_coords = true
+process_material = SubResource("body")
+draw_pass_1 = SubResource("quad")
+
+[node name="Core" type="GPUParticles3D" parent="." unique_id=1271937246]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.003, 0.215, 0)
+sorting_offset = 0.2
+material_override = SubResource("core_mat")
+cast_shadow = 0
+amount = 90
+lifetime = 0.56
+local_coords = true
+process_material = SubResource("core")
+draw_pass_1 = SubResource("quad")
+
+[node name="LicksBackWide" type="GPUParticles3D" parent="." unique_id=1111488897]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.014, 0.215, 0)
+sorting_offset = -0.05
+material_override = SubResource("outer_mat")
+cast_shadow = 0
+amount = 7
+lifetime = 0.45
+local_coords = true
+process_material = SubResource("licksbackwide")
+draw_pass_1 = SubResource("quad")
+
+[node name="LicksBackLow" type="GPUParticles3D" parent="." unique_id=1768260945]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.014, 0.215, 0)
+sorting_offset = -0.05
+material_override = SubResource("outer_mat")
+cast_shadow = 0
+amount = 6
+lifetime = 0.6
+local_coords = true
+process_material = SubResource("licksbacklow")
+draw_pass_1 = SubResource("quad")
+
+[node name="LicksFront" type="GPUParticles3D" parent="." unique_id=398267850]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.014, 0.215, 0)
+sorting_offset = -0.05
+material_override = SubResource("outer_mat")
+cast_shadow = 0
+amount = 9
+lifetime = 0.5
+local_coords = true
+process_material = SubResource("licksfront")
+draw_pass_1 = SubResource("quad")
+
+[node name="FlameGlow" type="OmniLight3D" parent="." unique_id=1348093803 groups=["item_glow"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.005, 0.62, 0)
+light_color = Color(1, 0.5, 0.18, 1)
+light_energy = 1.4
+omni_range = 2.2

@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://40251h0yps6q"]
 
-[ext_resource type="PackedScene" uid="uid://do7b44fwpg2em" path="res://assets/meshes/rough_leather_helmet.glb" id="1"]
+[ext_resource type="PackedScene" uid="uid://do7b44fwpg2em" path="res://assets/items/models/rough_leather_helmet.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 
 [node name="RoughLeatherHelmet" unique_id=689160959 instance=ExtResource("1")]

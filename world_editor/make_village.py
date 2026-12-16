@@ -422,7 +422,7 @@ for (ax, az), (bx, bz) in SEWER:
 # ── torches ─────────────────────────────────────────────────────────────────────
 # Props, y absolute. A sconce leans out along (dx, dz), away from its wall;
 # Torch scenes lean towards local -z, so that's a yaw of atan2(-dx, -dz).
-POST, SCONCE = 'res://assets/props/TorchPost.tscn', 'res://assets/props/TorchSconce.tscn'
+POST, SCONCE = 'res://assets/props/torches/TorchPost.tscn', 'res://assets/props/torches/TorchSconce.tscn'
 ptypes = [POST, SCONCE]
 props = []
 def post(x, z):
@@ -632,12 +632,12 @@ for w in walls:
 src = gwl.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rats.bin'))
 biomes = src['biomes'] + [
     dict(id=6, name='Village', props=[]),
-    dict(id=7, name='RatHill', props=[('res://assets/meshes/fern01.glb', 1.0), ('res://assets/meshes/fern02.glb', 1.0)]),
+    dict(id=7, name='RatHill', props=[('res://assets/nature/ferns/Fern01.tscn', 1.0), ('res://assets/nature/ferns/Fern02.tscn', 1.0)]),
 ]
 W = dict(cc=CC, cx=2, cz=2, cs=CS, ox=0, oz=0, chunks=chunks, objs=objs, water=water, biomes=biomes,
          ptypes=ptypes, props=props,
-         otypes=[(0, 'res://assets/meshes/tree01.glb', 2.0), (1, 'res://assets/meshes/rock01.glb', 1.0),
-                 (2, 'res://assets/meshes/frozenstarlight.glb', 1.0)],
+         otypes=[(0, 'res://assets/nature/trees/Tree01.tscn', 2.0), (1, 'res://assets/nature/rocks/Rock01.tscn', 1.0),
+                 (2, 'res://assets/props/frozen_starlight/frozenstarlight.glb', 1.0)],
          walls=walls,
          wtypes=[(0, 'res://assets/textures/rock01_RockMossy0033_1_350.jpg'), (2, 'res://assets/textures/rock01_RockMossy0033_1_350.jpg'),
                  (4, 'res://assets/textures/climbable_vine_wall.png'),

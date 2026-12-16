@@ -24,7 +24,7 @@ extends CanvasLayer
 
 const LAYER := 1 << 19   # render layer 20
 
-const _DEFAULT_RIG_SCENE := preload("res://assets/monsters/HumanMale.tscn")
+const _DEFAULT_RIG_SCENE := preload("res://assets/characters/human_male/HumanMale.tscn")
 const _RIG_HEIGHT := ItemPlacement.REFERENCE_HEIGHT   # m, a human player body's
 const _HAND_MARKERS: Array[String] = ["FirstPersonHandGrip", "FirstPersonOffHandGrip"]
 # The bone-attached grips whose motion the first-person ones follow.

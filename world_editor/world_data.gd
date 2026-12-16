@@ -566,7 +566,7 @@ static func wall_footprint(d: Dictionary) -> Rect2:
 # material remains once its holes are cut out) instead of one — see
 # _carve_box_list.
 # Wall type id -> {"mat": Material, "prop": {"scene", "aabb"} (mesh types
-# only)}, built by main.gd from wall_types.json (see _build_wall_looks) and
+# only)}, built by EdTypeTables from wall_types.json (see _build_wall_looks) and
 # shared by every EditorWorldData. A type missing here gets _wall_fallback.
 static var wall_looks: Dictionary = {}
 static var _wall_fallback: Material
@@ -1018,7 +1018,7 @@ func _spawn_static_objects() -> void:
 
 
 static func cells_path_for(world_path: String) -> String:
-	return world_path.get_basename() + ".cells.bin"
+	return EdFiles.sidecar_path(world_path, ".cells.bin")
 
 
 static func _s32(v: int) -> int:
@@ -1546,11 +1546,12 @@ func get_chunk_type(wx: float, wz: float) -> int:
 	return (_chunks[i] as Dictionary)["type"] as int
 
 
+# Index into _chunks of the chunk at (wx, wz), -1 outside the world. Floors
+# (not int(), which rounds toward zero): a point just past the -X/-Z edge is
+# outside, not in chunk 0.
 func _chunk_at(wx: float, wz: float) -> int:
-	var cx := int((wx - world_ox) / (chunk_cells * cell_size))
-	var cz := int((wz - world_oz) / (chunk_cells * cell_size))
-	if cx < 0 or cz < 0 or cx >= chunks_x or cz >= chunks_z: return -1
-	return cz * chunks_x + cx
+	var c := chunk_cell_at(Vector3(wx, 0.0, wz))
+	return c.y * chunks_x + c.x if has_chunk_cell(c) else -1
 
 
 func _brush_vertex_range(chunk_ox: float, chunk_oz: float, wx: float, wz: float, radius: float, stride: int) -> Array:
@@ -2163,7 +2164,35 @@ func _stitch_all_borders(layer: String = "h1") -> void:
 func _chunk_origin(i: int) -> Vector3:
 	var cx := i % chunks_x
 	var cz := i / chunks_x
-	return Vector3(world_ox + cx * chunk_cells * cell_size, 0.0, world_oz + cz * chunk_cells * cell_size)
+	return Vector3(world_ox + cx * chunk_span(), 0.0, world_oz + cz * chunk_span())
+
+
+# Side of one chunk in metres.
+func chunk_span() -> float:
+	return chunk_cells * cell_size
+
+
+# Size of the whole world in metres (x, z).
+func world_size() -> Vector2:
+	return Vector2(chunks_x, chunks_z) * chunk_span()
+
+
+# Array column/row of the chunk grid cell under `p`, relative to the world's
+# first chunk — negative or >= chunks_x/z outside the world.
+func chunk_cell_at(p: Vector3) -> Vector2i:
+	var span := chunk_span()
+	return Vector2i(floori((p.x - world_ox) / span), floori((p.z - world_oz) / span))
+
+
+# Centre of grid cell `c` (see chunk_cell_at) at height `y`.
+func chunk_cell_center(c: Vector2i, y: float = 0.0) -> Vector3:
+	var span := chunk_span()
+	return Vector3(world_ox + (c.x + 0.5) * span, y, world_oz + (c.y + 0.5) * span)
+
+
+# True when grid cell `c` is one of the world's chunks.
+func has_chunk_cell(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < chunks_x and c.y < chunks_z
 
 
 # Each built chunk is split into TILE_CELLS x TILE_CELLS-cell tiles, each

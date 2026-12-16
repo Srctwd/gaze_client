@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/characters/textures/new_human_male_hair.png" id="1_hair"]
+
+[resource]
+resource_name = "Hair"
+transparency = 2
+alpha_scissor_threshold = 0.5
+cull_mode = 2
+albedo_texture = ExtResource("1_hair")
+roughness = 0.7

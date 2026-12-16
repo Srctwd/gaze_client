@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="PackedScene" path="res://assets/meshes/CerimonialDagger.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/items/models/CerimonialDagger.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 
 [node name="CeremonialDagger" instance=ExtResource("1")]

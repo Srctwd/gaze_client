@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://cxkttc5wja61c"]
 
-[ext_resource type="PackedScene" uid="uid://cjhembvsw1058" path="res://assets/meshes/bag.glb" id="1_7c46o"]
+[ext_resource type="PackedScene" uid="uid://cjhembvsw1058" path="res://assets/items/models/bag.glb" id="1_7c46o"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_g3bhk"]
 
 [node name="bag" unique_id=769139573 instance=ExtResource("1_7c46o")]

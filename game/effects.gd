@@ -7,12 +7,12 @@ const _DEF_HIT_SCENE        := preload("res://assets/effects/def_hit.tscn")
 # FreeAimProjectile itself is used below without a local alias — it's already
 # globally available via free_aim_projectile.gd's own `class_name`.
 
-# Prefers a hand-authored res://assets/effects/portal.tscn (wrapping the raw
+# Prefers a hand-authored res://assets/effects/portal/portal.tscn (wrapping the raw
 # glb with a Marker3D marking its effective center) over the raw glb itself —
 # loaded lazily, not preloaded, since portal.tscn may not exist.
-const _PORTAL_GLB_PATH  := "res://assets/meshes/portal.glb"
+const _PORTAL_GLB_PATH  := "res://assets/effects/portal/portal.glb"
 const Ps2Materials := preload("res://ps2/ps2_materials.gd")
-const _PORTAL_TSCN_PATH := "res://assets/effects/portal.tscn"
+const _PORTAL_TSCN_PATH := "res://assets/effects/portal/portal.tscn"
 var _portal_scene: PackedScene
 
 # The server's AOI resends SpawnUnit for every pre-existing entity in range
@@ -79,7 +79,7 @@ func _on_free_aim_shot(actor_id: int, origin: Vector3, yaw: float, pitch: float,
 	if effect == Protocol.EFFECT_FIREBALL:
 		mesh = _build_fireball_orb()
 	else:
-		var projectile_scene := _mainhand_projectile_scene(actor_id)
+		var projectile_scene := _shot_projectile_scene(actor_id, Network.free_aim_ammo_def)
 		if projectile_scene == null:
 			return
 		mesh = projectile_scene.instantiate() as Node3D
@@ -227,6 +227,16 @@ func _mainhand_projectile_scene(actor_id: int) -> PackedScene:
 	var item_def_id: int = equipment.get_mainhand_item(actor_id)
 	var item_name: String = Protocol.item_name_by_id.get(item_def_id, "")
 	return Protocol.get_item_projectile_scene(item_name)
+
+# The visual of a shot that spent ammo `ammo_def` (0 = unknown/none): the
+# ammo's own prefab projectile_scene (a Flaming Arrow flies burning), else the
+# launcher's (the bow's plain arrow).
+func _shot_projectile_scene(actor_id: int, ammo_def: int) -> PackedScene:
+	if ammo_def != 0:
+		var ammo_scene := Protocol.get_item_projectile_scene(Protocol.item_name_by_id.get(ammo_def, ""))
+		if ammo_scene != null:
+			return ammo_scene
+	return _mainhand_projectile_scene(actor_id)
 
 func _spawn_weapon_projectile(scene: PackedScene, from: Vector3, target: Node3D) -> void:
 	var node := scene.instantiate() as Node3D

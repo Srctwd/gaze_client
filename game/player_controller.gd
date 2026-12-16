@@ -11,7 +11,7 @@ var _last_intent   := Vector2.ZERO
 var _last_yaw      := 0.0
 var _last_pitch    := 0.0
 var _e_held        := 0.0
-const _YAW_THRESHOLD  := 0.033
+const _AIM_THRESHOLD  := 0.005  # rad (~0.3°) of look change before a fresh MoveIntent
 const _PICKUP_HOLD    := 0.15
 const _INTERACT_RANGE := 3.0
 const _PICKUP_RANGE   := 3.0
@@ -50,8 +50,8 @@ func _process(delta: float) -> void:
 	var intent := _get_intent()
 	var yaw    := _camera.yaw
 	var pitch  := _camera.pitch
-	if intent != _last_intent or absf(yaw - _last_yaw) >= _YAW_THRESHOLD \
-			or absf(pitch - _last_pitch) >= _YAW_THRESHOLD:
+	if intent != _last_intent or absf(yaw - _last_yaw) >= _AIM_THRESHOLD \
+			or absf(pitch - _last_pitch) >= _AIM_THRESHOLD:
 		_last_intent = intent
 		_last_yaw    = yaw
 		_last_pitch  = pitch
@@ -144,14 +144,7 @@ func _input(event: InputEvent) -> void:
 		if Input.is_key_pressed(KEY_SHIFT):
 			_look_at_aim()
 			return
-		# Force a fresh aim sync right before firing — MoveIntent is normally rate-limited
-		# by _YAW_THRESHOLD, so a small look adjustment just before the click could
-		# otherwise leave the server's known aim slightly stale for this exact shot.
-		_last_intent = _get_intent()
-		_last_yaw    = _camera.yaw
-		_last_pitch  = _camera.pitch
-		_send_intent(_last_intent, _last_yaw, _last_pitch)
-
+		_sync_aim()
 		var aimed_id: int = _targeting.pick_aimed_unit()
 		Network.send(Protocol.pkt_action(Protocol.ACTION_REQ_ATTACK, aimed_id if aimed_id != -1 else 0))
 		return
@@ -198,6 +191,7 @@ func _input(event: InputEvent) -> void:
 		_look_at_slot(_LOOK_SLOT_KEYS[event.keycode])
 		return
 	if event.keycode == KEY_1:
+		_sync_aim()
 		var aimed_id: int = _targeting.pick_aimed_unit()
 		Network.send(Protocol.pkt_cast(0, aimed_id if aimed_id != -1 else 0))
 	if event.keycode == KEY_2:
@@ -216,6 +210,16 @@ func _input(event: InputEvent) -> void:
 		Network.send(Protocol.pkt_action(Protocol.ACTION_REQ_JUMP))
 	if event.keycode == KEY_G:
 		Network.send(Protocol.pkt_action(Protocol.ACTION_REQ_DROP))
+
+# Sends the exact current aim right before an action request. The server locks
+# a windup's shot to the aim it has when the action starts, and MoveIntent is
+# otherwise only sent past _AIM_THRESHOLD, so a small look adjustment just
+# before the click would leave that aim slightly stale.
+func _sync_aim() -> void:
+	_last_intent = _get_intent()
+	_last_yaw    = _camera.yaw
+	_last_pitch  = _camera.pitch
+	_send_intent(_last_intent, _last_yaw, _last_pitch)
 
 func _send_intent(dir: Vector2, rot_y: float, pitch: float) -> void:
 	if not Network.is_connected_to_server():

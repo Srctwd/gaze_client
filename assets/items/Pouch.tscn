@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://6dsh3jnlvv2n"]
 
-[ext_resource type="PackedScene" uid="uid://b8vhkccka8u7l" path="res://assets/meshes/pouch.glb" id="1_hfyj5"]
+[ext_resource type="PackedScene" uid="uid://b8vhkccka8u7l" path="res://assets/items/models/pouch.glb" id="1_hfyj5"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_prefab"]
 
 [node name="pouch" unique_id=180643831 instance=ExtResource("1_hfyj5")]

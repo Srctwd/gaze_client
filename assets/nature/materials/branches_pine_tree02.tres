@@ -1,0 +1,12 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/nature/textures/branches_pine.png" id="1_tvxxi"]
+
+[resource]
+resource_name = "pngaaa.com-2004453"
+transparency = 2
+alpha_scissor_threshold = 0.68114495
+alpha_antialiasing_mode = 0
+cull_mode = 2
+albedo_texture = ExtResource("1_tvxxi")
+roughness = 0.82111454

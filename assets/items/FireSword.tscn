@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://2mmd5idy8bg" path="res://assets/items/models/fire_sword.glb" id="model"]
+[ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="script"]
+[ext_resource type="PackedScene" path="res://assets/effects/fire_sword/fire_sword_flame.tscn" id="flame"]
+
+[node name="FireSword" instance=ExtResource("model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+script = ExtResource("script")
+hit_sound = "fire"
+
+[node name="HandGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.13, 0)
+
+[node name="FirstPersonGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.13, 0)
+
+[node name="FireSwordFlame" parent="." instance=ExtResource("flame")]

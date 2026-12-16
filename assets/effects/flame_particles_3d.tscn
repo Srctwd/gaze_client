@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://dyde38nvvkaap"]
 
 [ext_resource type="Shader" path="res://ps2/ps2_particle.gdshader" id="1_2vupe"]
-[ext_resource type="Texture2D" path="res://assets/particles/Flames.ps2.res" id="2_avpi5"]
+[ext_resource type="Texture2D" path="res://assets/effects/particles/Flames.ps2.res" id="2_avpi5"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_5jclo"]
 render_priority = 0

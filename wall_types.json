@@ -18,7 +18,7 @@
   {
     "id": 2,
     "name": "Ladder",
-    "mesh": "res://assets/props/Ladder.tscn",
+    "mesh": "res://assets/props/ladder/Ladder.tscn",
     "material": "res://assets/materials/walls/rock.tres",
     "climbable": true,
     "illusory": false,

@@ -1,9 +1,11 @@
 [gd_scene format=3 uid="uid://dswempjdhqoj7"]
 
-[ext_resource type="PackedScene" uid="uid://6s6fwtmkfjbi" path="res://assets/meshes/arrow.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/items/models/arrow_base.glb" id="model"]
 [ext_resource type="Script" uid="uid://ba2r0dll7abg" path="res://assets/projectiles/projectile.gd" id="proj_script"]
 
-[node name="arrow" unique_id=1071717718 instance=ExtResource("1")]
+[node name="arrow" type="Node3D"]
 script = ExtResource("proj_script")
 hit_sound = "pierce"
-transform = Transform3D(0.105, 0, 0, 0, -0.10499999, 9.179391e-09, 0, -9.179391e-09, -0.10499999, 0, 0, -0.39936888)
+
+[node name="ArrowBase" parent="." instance=ExtResource("model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.23)

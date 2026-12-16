@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/nature/textures/bark_grey.jpg" id="1_vwjh1"]
+
+[resource]
+resource_name = "bark-1"
+cull_mode = 2
+albedo_texture = ExtResource("1_vwjh1")
+roughness = 0.82111454

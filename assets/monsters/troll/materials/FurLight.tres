@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/monsters/troll/textures/troll_fur.png" id="1_wd7oq"]
+
+[resource]
+resource_name = "FurLight"
+albedo_color = Color(0.9063318, 0.80946815, 0.735357, 1)
+albedo_texture = ExtResource("1_wd7oq")
+roughness = 0.9
+texture_filter = 2

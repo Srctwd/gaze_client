@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://b7nak3suqmoeg"]
 
-[ext_resource type="PackedScene" uid="uid://cvj2wbrj6jbwh" path="res://assets/meshes/roughbow.glb" id="1"]
+[ext_resource type="PackedScene" uid="uid://cvj2wbrj6jbwh" path="res://assets/items/models/roughbow.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 [ext_resource type="PackedScene" uid="uid://dswempjdhqoj7" path="res://assets/projectiles/Arrow.tscn" id="4_vimbe"]
 

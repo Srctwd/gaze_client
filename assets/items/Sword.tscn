@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://gdat7p2exll6"]
 
-[ext_resource type="PackedScene" uid="uid://dked3mwjurkf1" path="res://assets/meshes/sword.glb" id="1"]
+[ext_resource type="PackedScene" uid="uid://dked3mwjurkf1" path="res://assets/items/models/sword.glb" id="1"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2"]
 
 [node name="sword" unique_id=410436817 instance=ExtResource("1")]

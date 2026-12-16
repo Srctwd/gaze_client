@@ -249,7 +249,8 @@ func get_item_prefab(item_name: String) -> PackedScene:
 		return null
 	if _item_prefab_cache.has(item_name):
 		return _item_prefab_cache[item_name]
-	var path := _ITEM_PREFAB_DIR + item_name + ".tscn"
+	# Display names have spaces ("Wooden Bow"), prefab files don't (WoodenBow.tscn).
+	var path := _ITEM_PREFAB_DIR + item_name.replace(" ", "") + ".tscn"
 	var prefab: PackedScene = load(path) if ResourceLoader.exists(path) else null
 	_item_prefab_cache[item_name] = prefab
 	return prefab

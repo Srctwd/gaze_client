@@ -18,8 +18,8 @@ W = gwl.load(path)
 CC, CS = W['cc'], W['cs']
 STRIDE = CC + 1
 SPAN = CC * CS
-POST_T, SCONCE_T = W['ptypes'].index('res://assets/props/TorchPost.tscn'), W['ptypes'].index('res://assets/props/TorchSconce.tscn')
-BUSH_T = W['ptypes'].index('res://assets/props/bush.glb')
+POST_T, SCONCE_T = W['ptypes'].index('res://assets/props/torches/TorchPost.tscn'), W['ptypes'].index('res://assets/props/torches/TorchSconce.tscn')
+BUSH_T = W['ptypes'].index('res://assets/nature/bushes/Bush.tscn')
 ROCK_O = 1
 
 # the hill, as add_witch_hill.py laid it out

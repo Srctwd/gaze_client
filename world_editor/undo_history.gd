@@ -9,9 +9,13 @@ const LIMIT := 50
 
 var _undo: Array = []
 var _redo: Array = []
+# Bumped by every record / undo / redo and never reset: main.gd compares the
+# sum over all features with its value at the last save (unsaved marker).
+var changes := 0
 
 # Call with the state from BEFORE a change. A new change invalidates redo.
 func record(snapshot: Variant) -> void:
+	changes += 1
 	_undo.push_back(snapshot)
 	if _undo.size() > LIMIT:
 		_undo.pop_front()
@@ -21,11 +25,13 @@ func record(snapshot: Variant) -> void:
 # goes onto the redo stack so the undo can itself be undone.
 func undo(current: Variant) -> Variant:
 	if _undo.is_empty(): return null
+	changes += 1
 	_redo.push_back(current)
 	return _undo.pop_back()
 
 func redo(current: Variant) -> Variant:
 	if _redo.is_empty(): return null
+	changes += 1
 	_undo.push_back(current)
 	return _redo.pop_back()
 

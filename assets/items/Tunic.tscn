@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://c5mwfl65x3pai"]
 
-[ext_resource type="PackedScene" uid="uid://n0fdlxy4xms2" path="res://assets/meshes/tunic01.glb" id="1_bsioq"]
+[ext_resource type="PackedScene" uid="uid://n0fdlxy4xms2" path="res://assets/characters/clothes/tunic01.glb" id="1_bsioq"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_prefab"]
 
 [node name="Tunic" unique_id=846859636 instance=ExtResource("1_bsioq")]

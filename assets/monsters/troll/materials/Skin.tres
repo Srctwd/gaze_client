@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/monsters/troll/textures/troll_fur.png" id="1_cngxv"]
+
+[resource]
+resource_name = "Skin"
+cull_mode = 2
+albedo_color = Color(0.7014107, 0.5370987, 0.46135613, 1)
+albedo_texture = ExtResource("1_cngxv")
+roughness = 0.9
+texture_filter = 2

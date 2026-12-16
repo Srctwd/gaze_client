@@ -182,5 +182,13 @@
     "ability": "basic_attack",
     "damage": { "fire": 11 },
     "two_handed": false
+  },
+  {
+    "id": 22,
+    "name": "Axe",
+    "slots": ["MainHand", "OffHand", "Sheath"],
+    "ability": "basic_attack",
+    "damage": { "physical": 3.5 },
+    "two_handed": false
   }
 ]

@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://7yt8qskw4wfh"]
 
-[ext_resource type="PackedScene" uid="uid://b0d0256d0s6v7" path="res://assets/meshes/Doublet.glb" id="1_doublet"]
+[ext_resource type="PackedScene" uid="uid://b0d0256d0s6v7" path="res://assets/characters/clothes/Doublet.glb" id="1_doublet"]
 [ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="2_prefab"]
 
 [node name="Doublet" instance=ExtResource("1_doublet")]

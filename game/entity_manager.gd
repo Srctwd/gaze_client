@@ -184,24 +184,24 @@ const _VARIANT_PALETTES := {
 }
 
 func _ready() -> void:
-	_mesh_by_type[Protocol.UNIT_MINOTAUR]  = load("res://assets/monsters/Minotaur.tscn")
-	_mesh_by_type[Protocol.UNIT_MINO_MAGE] = load("res://assets/monsters/StoneMan.tscn")
-	_mesh_by_type[Protocol.UNIT_SNAKE]     = load("res://assets/monsters/Snake.tscn")
-	_mesh_by_type[Protocol.UNIT_GOBLIN]    = load("res://assets/monsters/Goblin.tscn")
-	_mesh_by_type[Protocol.UNIT_DEMON]     = load("res://assets/monsters/low_poly_demon_man_v_3.tscn")
-	_mesh_by_type[Protocol.UNIT_RAT]       = load("res://assets/monsters/Rat.tscn")
-	_mesh_by_type[Protocol.UNIT_CAVE_RAT]  = load("res://assets/monsters/CaveRat.tscn")
-	_mesh_by_type[Protocol.UNIT_VALKYRIE]  = load("res://assets/monsters/Valkyrie.tscn")
-	_mesh_by_type[Protocol.UNIT_TROLL]     = load("res://assets/monsters/Troll.tscn")
+	_mesh_by_type[Protocol.UNIT_MINOTAUR]  = load("res://assets/monsters/minotaur/Minotaur.tscn")
+	_mesh_by_type[Protocol.UNIT_MINO_MAGE] = load("res://assets/monsters/stone_man/StoneMan.tscn")
+	_mesh_by_type[Protocol.UNIT_SNAKE]     = load("res://assets/monsters/snake/Snake.tscn")
+	_mesh_by_type[Protocol.UNIT_GOBLIN]    = load("res://assets/monsters/goblin/Goblin.tscn")
+	_mesh_by_type[Protocol.UNIT_DEMON]     = load("res://assets/monsters/demon/low_poly_demon_man_v_3.tscn")
+	_mesh_by_type[Protocol.UNIT_RAT]       = load("res://assets/monsters/rat/Rat.tscn")
+	_mesh_by_type[Protocol.UNIT_CAVE_RAT]  = load("res://assets/monsters/cave_rat/CaveRat.tscn")
+	_mesh_by_type[Protocol.UNIT_VALKYRIE]  = load("res://assets/monsters/valkyrie/Valkyrie.tscn")
+	_mesh_by_type[Protocol.UNIT_TROLL]     = load("res://assets/monsters/troll/Troll.tscn")
 	_mesh_by_type[Protocol.UNIT_WITCH]     = Races.model(0, Races.FEMALE)   # a human woman
 	# UNIT_NPC: by race and sex, from its variant (_npc_scene)
-	_mesh_by_type[Protocol.UNIT_CHEST]     = load("res://assets/props/Chest.tscn")
-	_mesh_by_type[Protocol.UNIT_BERRY_BUSH] = load("res://assets/props/BerryBush.tscn")
+	_mesh_by_type[Protocol.UNIT_CHEST]     = load("res://assets/props/chest/Chest.tscn")
+	_mesh_by_type[Protocol.UNIT_BERRY_BUSH] = load("res://assets/props/berry_bush/BerryBush.tscn")
 	_slime_scenes = [
-		load("res://assets/monsters/GreenSlime.tscn"),  # 0 green
-		load("res://assets/monsters/BlueSlime.tscn"),   # 1 blue
-		load("res://assets/monsters/RedSlime.tscn"),    # 2 red
-		load("res://assets/monsters/GreenSlime.tscn"),  # 3 fallback
+		load("res://assets/monsters/slime/GreenSlime.tscn"),  # 0 green
+		load("res://assets/monsters/slime/BlueSlime.tscn"),   # 1 blue
+		load("res://assets/monsters/slime/RedSlime.tscn"),    # 2 red
+		load("res://assets/monsters/slime/GreenSlime.tscn"),  # 3 fallback
 	]
 
 	Network.unit_spawned.connect(_on_unit_spawned)

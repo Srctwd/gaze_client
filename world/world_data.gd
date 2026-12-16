@@ -11,8 +11,8 @@ const Ps2Mesh       = preload("res://ps2/ps2_mesh.gd")
 const Grass         = preload("res://world/grass.gd")
 
 # Preloaded so the exporter includes them (paths come from world.bin at runtime)
-const _PRELOAD_FERN01   = preload("res://assets/meshes/fern01.glb")
-const _PRELOAD_FERN02   = preload("res://assets/meshes/fern02.glb")
+const _PRELOAD_FERN01   = preload("res://assets/nature/ferns/Fern01.tscn")
+const _PRELOAD_FERN02   = preload("res://assets/nature/ferns/Fern02.tscn")
 
 var chunk_cells : int
 var chunks_x    : int
@@ -55,7 +55,7 @@ var _grass_cell   := PackedByteArray()
 var _grass_tile   := PackedFloat32Array()
 var _grass_tinted := PackedByteArray()
 var _prop_cache      : Dictionary = {}  # prop path -> PackedScene
-const _FALLBACK_PATH := "res://assets/meshes/fushi.glb"
+const _FALLBACK_PATH := "res://assets/misc/fushi.glb"
 # Wall type id -> Material, loaded from wall_types.json's "material" (a .tres
 # on res://ps2/ps2_world.gdshader) rather than world.bin's own trailing
 # wall-type table — that table is written by the editor and isn't the source

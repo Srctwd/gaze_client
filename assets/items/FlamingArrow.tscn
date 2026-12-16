@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/items/models/arrow_base.glb" id="model"]
+[ext_resource type="Script" uid="uid://cp25nf7o8ty0e" path="res://assets/items/item_prefab.gd" id="script"]
+[ext_resource type="PackedScene" path="res://assets/projectiles/FlamingArrow.tscn" id="projectile"]
+[ext_resource type="PackedScene" path="res://assets/effects/arrow_flame.tscn" id="flame"]
+
+[node name="FlamingArrow" instance=ExtResource("model")]
+script = ExtResource("script")
+hit_sound = "fire"
+projectile_scene = ExtResource("projectile")
+
+[node name="HandGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.15)
+
+[node name="FirstPersonGrip" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.15)
+
+[node name="ArrowFlame" parent="." instance=ExtResource("flame")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.665)

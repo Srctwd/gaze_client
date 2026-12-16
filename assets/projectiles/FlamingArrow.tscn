@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/items/models/arrow_base.glb" id="model"]
+[ext_resource type="Script" uid="uid://ba2r0dll7abg" path="res://assets/projectiles/projectile.gd" id="proj_script"]
+[ext_resource type="PackedScene" path="res://assets/effects/arrow_flame.tscn" id="flame"]
+
+[node name="FlamingArrow" type="Node3D"]
+script = ExtResource("proj_script")
+hit_sound = "fire"
+
+[node name="ArrowBase" parent="." instance=ExtResource("model")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.23)
+
+[node name="ArrowFlame" parent="." instance=ExtResource("flame")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.435)
+amount = 56
+lifetime = 0.3
