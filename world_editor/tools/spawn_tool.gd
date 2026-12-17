@@ -102,7 +102,9 @@ func save_for(world_path: String) -> bool:
 # incoming one is replaced, so importing the same fragment twice doesn't
 # duplicate it. Names stay as they are, as when a spawner is moved by hand.
 # Returns how many were imported.
-func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int:
+# `turns` clockwise quarter turns in `foot`, the fragment's footprint, first
+# (see EditorWorldData.rotate_quarter_turns), then the offset.
+func import_from(fragment_path: String, offset_x: float, offset_z: float, turns: int = 0, foot: Rect2 = Rect2()) -> int:
 	var data := EdFiles.read_json_array(path_for(fragment_path))
 	if data.is_empty(): return 0
 	var incoming: Array = []
@@ -110,6 +112,7 @@ func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int
 		if not (e as Dictionary).has("area"): continue
 		var d := _normalized(e as Dictionary)
 		var a := d["area"] as Dictionary
+		turn_area(a, turns, foot)
 		for k in ["x", "x0", "x1"]:
 			if a.has(k): a[k] = snappedf(float(a[k]) + offset_x, 0.01)
 		for k in ["z", "z0", "z1"]:
@@ -125,6 +128,23 @@ func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int
 	selected = -1
 	rebuild()
 	return incoming.size()
+
+
+# Turns a spawn area like EditorWorldData.turn_point: a circle's centre, or a
+# rect's corners (still min/max after).
+static func turn_area(a: Dictionary, turns: int, foot: Rect2) -> void:
+	if posmod(turns, 4) == 0: return
+	if a.has("radius"):
+		var c := EditorWorldData.turn_point(Vector2(float(a["x"]), float(a["z"])), turns, foot)
+		a["x"] = snappedf(c.x, 0.01)
+		a["z"] = snappedf(c.y, 0.01)
+		return
+	var p := EditorWorldData.turn_point(Vector2(float(a["x0"]), float(a["z0"])), turns, foot)
+	var q := EditorWorldData.turn_point(Vector2(float(a["x1"]), float(a["z1"])), turns, foot)
+	a["x0"] = snappedf(minf(p.x, q.x), 0.01)
+	a["z0"] = snappedf(minf(p.y, q.y), 0.01)
+	a["x1"] = snappedf(maxf(p.x, q.x), 0.01)
+	a["z1"] = snappedf(maxf(p.y, q.y), 0.01)
 
 
 # JSON numbers load as floats — keep counts as ints so the file round-trips cleanly.

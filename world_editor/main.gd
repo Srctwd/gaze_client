@@ -2,9 +2,10 @@ extends Node3D
 class_name WorldEditor
 
 # World editor root (main.tscn). Owns the open world (_wd, _world_path), the
-# mode ("terrain" / "place") and the place tools, and routes input and the
+# mode ("terrain" / "cave" / "place") and the place tools, and routes input and the
 # frame to the parts that do the work:
 #   EdTerrainMode (terrain_mode.gd)   terrain brushes, vertex selection, Terrain page
+#   EdCaveMode (cave_mode.gd)         the cave brush (round tunnels on any level), Cave page
 #   tools/*.gd                        one place tool per side-panel page
 #   EdWorldFiles (world_files.gd)     open / save / new / recent / import, File page
 #   EdUndo (editor_undo.gd)           per-feature undo and the unsaved marker
@@ -41,16 +42,20 @@ const TERRAIN_STREAM_RADIUS := 160.0
 var _wd: EditorWorldData
 var _world_path := ""
 var _terrain: Node3D            # the world's terrain chunks + the grid overlay
+var _grid_mi: MeshInstance3D    # the grid overlay (F2 shows / hides it)
+var grid_visible := _load_grid_visible()
+const VIEW_CFG := "user://world_editor_view.cfg"  # outside the project
 var _cam: EdCamera
 var _types := EdTypeTables.new()  # object_types.json / wall_types.json
 
-var _mode := "terrain"          # "terrain" | "place"
+var _mode := "terrain"          # "terrain" | "cave" | "place"
 var _place_type := 0            # default: object-type id 0 (Tree)
 var _obj_radius := 1.5
 var _rmb := false
 var _lmb := false
 
 var _terrain_mode: EdTerrainMode
+var _cave_mode: EdCaveMode
 var _undo: EdUndo
 var _files: EdWorldFiles
 var _panel: EdSidePanel
@@ -117,6 +122,8 @@ func _ready() -> void:
 	_make_tools()
 	_terrain_mode = EdTerrainMode.new(self)
 	add_child(_terrain_mode)
+	_cave_mode = EdCaveMode.new(self)
+	add_child(_cave_mode)
 	_undo = EdUndo.new(self)
 
 	_terrain = Node3D.new()
@@ -148,6 +155,7 @@ func _ready() -> void:
 	_help.build(ui)  # before the side panel: its buttons bind _help.toggle
 	_panel = EdSidePanel.new(self)
 	_panel.build(ui)
+	_cave_mode.build_overlay(ui)
 	ui.move_child(_help, -1)  # but drawn over it
 	_dialog_keys = {
 		_help:                [Callable(), func(): _help.visible = false],
@@ -254,6 +262,7 @@ func _set_world(wd: EditorWorldData, path: String) -> void:
 	for t in _tools():
 		t.on_world_loaded()
 	_terrain_mode.on_world_loaded()
+	_cave_mode.on_world_loaded()
 	_panel.menu_open = false  # opened from the File page: go back to the tool page
 	# After the tools: on_world_loaded may tidy data (e.g. re-point moved prop
 	# paths), which is part of the loaded state, not an edit.
@@ -348,7 +357,28 @@ void fragment() {
 	mi.mesh              = plane
 	mi.material_override = mat
 	mi.position          = Vector3(_wd.world_ox + size.x * 0.5, 0.05, _wd.world_oz + size.y * 0.5)
+	mi.visible           = grid_visible
 	_terrain.add_child(mi)
+	_grid_mi = mi
+
+
+# F2 / the toolbar's # button: shows or hides the grid overlay; remembered
+# between sessions.
+func toggle_grid() -> void:
+	grid_visible = not grid_visible
+	if is_instance_valid(_grid_mi):
+		_grid_mi.visible = grid_visible
+	var cfg := ConfigFile.new()
+	cfg.load(VIEW_CFG)
+	cfg.set_value("view", "grid", grid_visible)
+	cfg.save(VIEW_CFG)
+	_set_status("Grid " + ("on" if grid_visible else "off"))
+
+
+static func _load_grid_visible() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(VIEW_CFG) != OK: return true
+	return cfg.get_value("view", "grid", true) as bool
 
 
 # ── Input routing ────────────────────────────────────────────────────────────
@@ -430,7 +460,7 @@ func _input(event: InputEvent) -> void:
 	# Tab for focus-cycling instead of toggling terrain/place mode. While typing,
 	# Tab is left to the field.
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB and not _any_dialog_open() and not _typing():
-		_mode = "place" if _mode == "terrain" else "terrain"
+		_mode = { "terrain": "cave", "cave": "place" }.get(_mode, "terrain")
 		_panel.menu_open = false
 		_panel.user_visible = true
 		_set_status("Mode: " + _mode)
@@ -466,10 +496,14 @@ func _unhandled_input(event: InputEvent) -> void:
 					_active_tool().on_lmb(event.pressed, event)
 				elif _mode == "terrain" and _wd != null and event.pressed and not _rmb and not _any_dialog_open():
 					_terrain_mode.on_lmb_press(event)
+				elif _mode == "cave" and _wd != null and event.pressed and not _rmb and not _any_dialog_open():
+					_cave_mode.on_lmb_press(event)
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				var dir := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 				if _mode == "place":
 					_active_tool().on_scroll(dir)
+				elif _mode == "cave":
+					_cave_mode.on_scroll(dir)
 				else:
 					_terrain_mode.step_brush_radius(dir)
 
@@ -478,7 +512,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
-			var cancelled := _active_tool().cancel() if _mode == "place" else _terrain_mode.cancel()
+			var cancelled: String = _active_tool().cancel() if _mode == "place" else _cave_mode.cancel() if _mode == "cave" else _terrain_mode.cancel()
 			if _files.picking:
 				_files.cancel_picking()
 			elif cancelled != "":
@@ -488,6 +522,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		if event.keycode == KEY_F1:
 			_help.toggle()
+			get_viewport().set_input_as_handled()
+		if event.keycode == KEY_F2:
+			toggle_grid()
 			get_viewport().set_input_as_handled()
 		if event.keycode == KEY_N and event.ctrl_pressed:
 			_files.show_new_dialog()
@@ -521,6 +558,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_active_tool().on_delete(event, _cam.cursor_hit())
 			elif _wd != null and _active_tool().on_key(event):
 				get_viewport().set_input_as_handled()
+		elif _mode == "cave":
+			_cave_mode.on_key(event)
 		else:
 			_terrain_mode.on_key(event)
 
@@ -562,6 +601,7 @@ func _process(delta: float) -> void:
 		_active_tool().held_keys(delta, hit)
 	_undo.commit_when_idle(_lmb or typing or Input.is_key_pressed(KEY_DELETE)
 		or (tool != null and tool.is_dragging()))
+	_cave_mode.process(delta, mouse, over_ui, dialogs_open, typing)  # before terrain: it holds the shared undo stroke
 	_terrain_mode.process(delta, mouse, over_ui, dialogs_open, typing)
 
 
@@ -578,7 +618,7 @@ func _set_status(text: String) -> void:
 func _status_hint() -> String:
 	if _wd == null: return ""
 	var hint := "%s mode  —  [F1] shortcuts  [Esc] panel  [Tab] switch mode\n" % _mode.capitalize()
-	return hint + (_terrain_mode.status_hint() if _mode == "terrain" else _active_tool().status_hint())
+	return hint + (_terrain_mode.status_hint() if _mode == "terrain" else _cave_mode.status_hint() if _mode == "cave" else _active_tool().status_hint())
 
 
 # Shows the status, as wide as its text but never under the side panel.
@@ -606,6 +646,9 @@ func _page_defs() -> Array:
 		{ "id": "terrain", "title": "Terrain", "group": "",
 			"desc": "Sculpt the ground: heights, holes, caves, ocean chunks.",
 			"build": _terrain_mode.build_page, "sync": _terrain_mode.sync_page },
+		{ "id": "cave", "title": "Cave", "group": "",
+			"desc": "Dig tunnels and caves under the ground.",
+			"build": _cave_mode.build_page, "sync": _cave_mode.sync_page },
 	]
 	for p in [
 		["objects", "Objects", _object_tool, 0, "Static objects from object_types.json."],

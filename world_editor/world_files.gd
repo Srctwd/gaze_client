@@ -31,7 +31,9 @@ var _import_fields: Array = []    # [offset_x, offset_z]
 var _import_layer_checks: Dictionary = {}  # layer name -> CheckBox
 var _import_info: Label
 var _pending_import_path := ""
-var _pending_import_frag: EditorWorldData = null
+var _pending_import_frag: EditorWorldData = null  # already turned by _import_turns
+var _import_turns := 0             # clockwise quarter turns, seen from above
+var _import_foot := Rect2()        # the fragment's footprint before turning (for its sidecars)
 var picking := false              # "Pick Chunk in Viewport": the next LMB in the 3D view picks
 
 # File page widgets.
@@ -246,13 +248,35 @@ func open_recent(path: String) -> void:
 # ── Fragment import ──────────────────────────────────────────────────────────
 
 func _on_fragment_chosen(p: String) -> void:
-	var frag := EditorWorldData.new()
-	if not frag.load(p):
+	var frag := _load_fragment(p, _import_turns)
+	if frag == null:
 		ed._set_status("ERROR: cannot read fragment " + p.get_file())
 		return
 	_pending_import_path = p
 	_pending_import_frag = frag
 	import_dialog.visible = true
+
+
+# The fragment at `p` with its painted cells, turned `turns` clockwise
+# quarter turns in its own footprint (null if unreadable).
+func _load_fragment(p: String, turns: int) -> EditorWorldData:
+	var frag := EditorWorldData.new()
+	if not frag.load(p): return null
+	frag.attach_cells(EditorWorldData.cells_path_for(p))
+	_import_foot = frag.footprint()
+	frag.rotate_quarter_turns(turns)
+	return frag
+
+
+func _set_import_turns(turns: int) -> void:
+	_import_turns = turns
+	if _pending_import_path.is_empty(): return
+	var frag := _load_fragment(_pending_import_path, turns)
+	if frag == null:
+		ed._set_status("ERROR: cannot read fragment " + _pending_import_path.get_file())
+		return
+	_pending_import_frag = frag
+	_update_import_info()
 
 
 func _build_import_dialog(ui: CanvasLayer) -> Panel:
@@ -266,6 +290,9 @@ func _build_import_dialog(ui: CanvasLayer) -> Panel:
 		EdUi.float_field(where, "Offset X", 0.0, func(_v: float) -> void: pass, -INF, INF, "World metres added to the fragment's X"),
 		EdUi.float_field(where, "Offset Z", 0.0, func(_v: float) -> void: pass, -INF, INF, "World metres added to the fragment's Z"),
 	]
+	EdUi.option(where, "Rotation", ["None", "90° clockwise", "180°", "90° counter-clockwise"], _import_turns,
+		func(i: int) -> void: _set_import_turns(i))
+	EdUi.hint(where, "Seen from above, north up: 90° clockwise turns what faces north to face east. Turns in the fragment's own footprint, before the offset.")
 	EdUi.button(where, "Pick Chunk in Viewport…", _start_picking,
 		"Click a chunk of the open world: the fragment's middle chunk lands there (Esc cancels the pick)")
 
@@ -300,8 +327,9 @@ func _update_import_info() -> void:
 		_import_info.text = "No fragment loaded"
 		return
 	var size := f.world_size()
-	_import_info.text = "%s\n%dx%d chunks (%.0f x %.0f m) at chunk (%d, %d)" % [
-		_pending_import_path.get_file(), f.chunks_x, f.chunks_z, size.x, size.y, f.origin_cx, f.origin_cz]
+	_import_info.text = "%s\n%dx%d chunks (%.0f x %.0f m) at chunk (%d, %d)%s" % [
+		_pending_import_path.get_file(), f.chunks_x, f.chunks_z, size.x, size.y, f.origin_cx, f.origin_cz,
+		"" if _import_turns == 0 else ", turned %d°" % (_import_turns * 90)]
 
 
 func show_import_file_dialog() -> void:
@@ -364,9 +392,9 @@ func _do_import(offset_x: float, offset_z: float) -> void:
 	var warnings := result.warnings as Array
 	# Spawners and entities aren't in the .bin — they live in the fragment's
 	# sidecar files, which the tools that own them merge in.
-	imported["spawns"] = ed._spawn_tool.import_from(_pending_import_path, offset_x, offset_z) \
+	imported["spawns"] = ed._spawn_tool.import_from(_pending_import_path, offset_x, offset_z, _import_turns, _import_foot) \
 		if layers.get("spawns", false) else 0
-	imported["entities"] = ed._entity_tool.import_from(_pending_import_path, offset_x, offset_z) \
+	imported["entities"] = ed._entity_tool.import_from(_pending_import_path, offset_x, offset_z, _import_turns, _import_foot) \
 		if layers.get("entities", false) else 0
 	ed._world_rewritten()  # import can't be undone: old steps no longer apply
 

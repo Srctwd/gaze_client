@@ -1,0 +1,31 @@
+[
+  {
+    "name": "Fortress_Trolls_Chamber",
+    "monster": "Troll",
+    "y": -9.0,
+    "area": {
+      "x": 32.0,
+      "z": 12.0,
+      "radius": 4.5
+    },
+    "max": 3,
+    "interval": 30.0,
+    "prob": 1.0,
+    "level": 1
+  },
+  {
+    "name": "Fortress_Troll_Tunnel",
+    "monster": "Troll",
+    "y": -9.0,
+    "area": {
+      "x0": 30.5,
+      "z0": 20.0,
+      "x1": 33.5,
+      "z1": 25.0
+    },
+    "max": 1,
+    "interval": 45.0,
+    "prob": 1.0,
+    "level": 1
+  }
+]

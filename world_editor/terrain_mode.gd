@@ -21,6 +21,7 @@ var water_height := 0.0      # Y of the water sheet [O] puts on an ocean chunk (
 var last_hit := Vector3.ZERO # ground point last under the cursor in the 3D view (the page's Chunk section acts on it)
 var last_hit_valid := false
 
+var hold_stroke := false     # the cave page is mid-stroke: keep the open undo stroke (EdCaveMode)
 var _snap_key_done := false  # one snap per N press — re-armed when N is released
 # Vertex selection: LMB picks the nearest vertex of the current layer,
 # Ctrl+LMB (click or drag) adds every vertex under the brush. The page's
@@ -43,7 +44,7 @@ var _sel_markers: MultiMeshInstance3D  # red: the selection
 var _radius_edit: LineEdit
 var _strength_edit: LineEdit
 var _water_y_edit: LineEdit
-var _layer_btns: Dictionary = {}
+var _layer_label: Label
 var _sel_label: Label
 var _sel_height: LineEdit
 var _sel_buttons: Array[Button] = []
@@ -51,8 +52,21 @@ var _chunk_info: Label
 
 const RING_TERRAIN := Color(1.0, 0.9, 0.1)
 const RING_PLACE := Color(0.2, 1.0, 0.3)
-const NEXT_LAYER := { "h1": "h2", "h2": "h3", "h3": "h1" }
-const SNAP_TARGET := { "h1": "h2", "h2": "h1", "h3": "h2/h1" }
+
+# "h3 — level 1 floor": a sheet name and what it is.
+static func describe_sheet(layer: String) -> String:
+	var k := EditorWorldData.sheet_index(layer)
+	if k <= 0: return "h1 — surface"
+	var level := (k + 1) / 2
+	return "%s — level %d %s" % [layer, level, "ceiling" if EditorWorldData.is_ceiling_sheet(k) else "floor"]
+
+
+# What N snaps `layer` onto (see EditorWorldData._snap_value).
+static func snap_target(layer: String) -> String:
+	var k := EditorWorldData.sheet_index(layer)
+	if k == 0: return "h2"
+	if EditorWorldData.is_ceiling_sheet(k): return EditorWorldData.sheet_name(k - 1)
+	return "%s/%s" % [EditorWorldData.sheet_name(k - 1), EditorWorldData.sheet_name(k - 2)]
 
 
 func _init(editor: WorldEditor) -> void:
@@ -66,7 +80,7 @@ func _ready() -> void:
 	ring.mesh = _ring
 	ring.material_override = _ring_mat
 	add_child(ring)
-	# h2/h3 vertices sit under h1 — the markers still show which ones are hit.
+	# Cave sheets sit under h1 — the markers still show which ones are hit.
 	_brush_verts = _vertex_markers(Color(1.0, 1.0, 1.0))
 	_sel_markers = _vertex_markers(Color(1.0, 0.2, 0.2))
 
@@ -108,7 +122,7 @@ func process(delta: float, mouse: Vector2, over_ui: bool, dialogs_open: bool, ty
 	var stroke_keys := keys and (Input.is_key_pressed(KEY_E) or Input.is_key_pressed(KEY_Q)
 		or Input.is_key_pressed(KEY_F) or Input.is_key_pressed(KEY_X)
 		or Input.is_key_pressed(KEY_G) or Input.is_key_pressed(KEY_N))
-	if not stroke_keys:
+	if not stroke_keys and not hold_stroke:
 		end_stroke()
 	_update_selection_markers()
 
@@ -148,7 +162,7 @@ func _apply_held_keys(delta: float, mouse: Vector2) -> void:
 func update_cursor(mouse: Vector2, over_ui: bool) -> void:
 	_ring.clear_surfaces()
 	var mm := _brush_verts.multimesh
-	if over_ui:
+	if over_ui or ed._mode == "cave":  # the cave page draws its own brush
 		mm.instance_count = 0
 		return
 	var hit := ed._cam.raycast_or_plane(mouse)
@@ -213,20 +227,29 @@ func step_brush_radius(dir: int) -> void:
 	ed._set_status("Brush radius: %.1f" % brush_r)
 
 
-# [C], [O] (not Ctrl+O) and [P]/[H], pressed in terrain mode.
+# [C], [O] (not Ctrl+O), [L] / [Shift+L] and [P]/[H] (Shift: back), pressed in terrain mode.
 func on_key(event: InputEventKey) -> void:
 	if event.keycode == KEY_C and _wd() != null:
 		toggle_cave_at(ed._cam.cursor_hit())
 	if event.keycode == KEY_O and not event.ctrl_pressed and _wd() != null:
 		toggle_ocean_at(ed._cam.cursor_hit())
+	if event.keycode == KEY_L and _wd() != null:
+		if event.shift_pressed: remove_level_at(ed._cam.cursor_hit())
+		else: add_level_at(ed._cam.cursor_hit())
 	if event.keycode == KEY_P or event.keycode == KEY_H:
-		set_layer(NEXT_LAYER[layer] as String)
+		step_layer(-1 if event.shift_pressed else 1)
+
+
+# Next (dir 1) or previous sheet, wrapping over every sheet the world has.
+func step_layer(dir: int) -> void:
+	var n := _wd().most_sheets() if _wd() != null else 1
+	set_layer(EditorWorldData.sheet_name(posmod(EditorWorldData.sheet_index(layer) + dir, n)))
 
 
 func set_layer(l: String) -> void:
 	layer = l
 	clear_vertex_selection()
-	ed._set_status("Layer: " + layer)
+	ed._set_status("Layer: " + describe_sheet(layer))
 
 
 # Esc: drops the vertex selection. Returns a status message, "" when there
@@ -244,6 +267,7 @@ func status_hint() -> String:
 func on_world_loaded() -> void:
 	clear_vertex_selection()
 	last_hit_valid = false
+	if _wd() != null and EditorWorldData.sheet_index(layer) >= _wd().most_sheets(): layer = "h1"
 
 
 # ── Brushes ──────────────────────────────────────────────────────────────────
@@ -308,19 +332,22 @@ func _fill(mouse: Vector2) -> void:
 	_wd().fill_brush(t.x, t.z, t.y, layer)
 
 
-# Alt+N: glue the h1/h2 pairs under the brush so they move together
-# (cave entrances); + Ctrl unglues. In memory only — gone on restart.
+# Alt+N: glue the pairs under the brush that the layer belongs to (h1/h2,
+# h3/h4, ...: a surface or floor and the ceiling under it) so they move
+# together (cave entrances); + Ctrl unglues. In memory only — gone on restart.
 func _glue(hit: Vector3, on: bool) -> void:
-	var anchor := layer if layer in ["h1", "h2"] else "h1"
+	var k := EditorWorldData.sheet_index(layer)
+	var upper := k - 1 if EditorWorldData.is_ceiling_sheet(k) else k
 	var t := _brush_target(hit)
 	touch(t.x, t.z, maxf(t.y, _wd().cell_size * 0.75))
-	var n := _wd().glue_brush(t.x, t.z, t.y, anchor, on)
+	var n := _wd().glue_brush(t.x, t.z, t.y, layer, on)
 	if n > 0:
-		ed._set_status("%s %d h1/h2 pair(s)" % ["Glued" if on else "Unglued", n])
+		ed._set_status("%s %d %s/%s pair(s)" % ["Glued" if on else "Unglued", n,
+			EditorWorldData.sheet_name(upper), EditorWorldData.sheet_name(upper + 1)])
 
 
-# N: snap the current layer onto the one it pairs with (h1 <-> h2, h3 -> the
-# first solid layer above). With a vertex selection it snaps every selected
+# N: snap the current layer onto the one it pairs with (h1 <-> h2, a ceiling
+# onto the sheet over it, a floor onto the first solid sheet over it). With a vertex selection it snaps every selected
 # vertex, wherever the cursor is (like E/Q); otherwise the vertices under the
 # brush. Only cave chunks have layers to snap between.
 func _snap() -> void:
@@ -335,25 +362,49 @@ func _snap() -> void:
 	if n == 0:
 		ed._set_status("Snap: nothing to snap (%s) — only cave chunks have layers to snap between" % layer)
 		return
-	ed._set_status("Snapped %d of %d selected vertices (%s → %s)" % [n, pts.size(), layer, SNAP_TARGET[layer]])
+	ed._set_status("Snapped %d of %d selected vertices (%s → %s)" % [n, pts.size(), layer, snap_target(layer)])
 	_show_selection_height()
 
 
 # ── Chunk kinds ──────────────────────────────────────────────────────────────
 
-# [C]: the chunk at `hit` becomes a cave chunk (h2/h3 layers), or a cave
-# chunk reverts to biome. Also the Terrain page's "Toggle cave" button.
+# [C]: the chunk at `hit` becomes a cave chunk (one level: h2/h3), or a cave
+# chunk reverts to biome (every level gone). Also the Terrain page's "Toggle cave" button.
 func toggle_cave_at(hit: Vector3) -> void:
 	touch(hit.x, hit.z, 0.0)
 	if EditorWorldData.is_cave_type(_wd().get_chunk_type(hit.x, hit.z)):
 		_wd().revert_cave_chunk(hit.x, hit.z)
 		layer = "h1"
 		clear_vertex_selection()
-		ed._set_status("Chunk reverted to biome (h2/h3 cleared)")
+		ed._set_status("Chunk reverted to biome (cave levels cleared)")
 	else:
 		_wd().make_cave_chunk(hit.x, hit.z)
 		ed._set_status("Chunk promoted to cave (P/H to edit h3)")
 	end_stroke()
+
+
+# [L]: adds a cave level under the chunk's lowest one (the chunk becomes a
+# cave first), 3 m and 8 m under its lowest floor. [Shift+L] removes the lowest.
+func add_level_at(hit: Vector3) -> void:
+	touch(hit.x, hit.z, 0.0)
+	var n := _wd().add_cave_level(hit.x, hit.z)
+	end_stroke()
+	if n == 0:
+		ed._set_status("No level added (outside the world, or already %d levels)" % EditorWorldData.MAX_CAVE_LEVELS)
+		return
+	ed._set_status("Chunk now has %d cave level(s): %s / %s are the new one" % [n,
+		EditorWorldData.sheet_name(2 * n - 1), EditorWorldData.sheet_name(2 * n)])
+
+
+func remove_level_at(hit: Vector3) -> void:
+	touch(hit.x, hit.z, 0.0)
+	var n := _wd().remove_cave_level(hit.x, hit.z)
+	end_stroke()
+	if n < 0:
+		ed._set_status("Not a cave chunk: no level to remove")
+		return
+	if EditorWorldData.sheet_index(layer) >= _wd().most_sheets(): set_layer("h1")
+	ed._set_status("Chunk has %d cave level(s) left" % n if n > 0 else "Chunk reverted to biome (last cave level removed)")
 
 
 # [O]: the chunk at `hit` becomes ocean (a water sheet at water_height) or
@@ -386,6 +437,9 @@ func _chunk_info_text() -> String:
 	var cave := EditorWorldData.is_cave_type(t)
 	var ocean := EditorWorldData.is_ocean_type(t)
 	var kind := "ocean cave" if cave and ocean else "cave" if cave else "ocean" if ocean else "ground"
+	if cave:
+		var n := _wd().cave_levels(c.y * _wd().chunks_x + c.x)
+		kind += ", %d level%s (h1–h%d)" % [n, "" if n == 1 else "s", 1 + 2 * n]
 	return "Chunk (%d, %d): %s" % [_wd().origin_cx + c.x, _wd().origin_cz + c.y, kind]
 
 
@@ -577,8 +631,15 @@ func build_page(root: VBoxContainer) -> void:
 	EdUi.hint(brush, "Hold over the ground:  [E] raise  [Q] lower  [F] smooth  [G] fill holes  [X] hole  [N] snap layers")
 
 	var lay := EdUi.section(root, "Layer")
-	_layer_btns = EdUi.toggle_row(lay, ["h1", "h2", "h3"], layer, set_layer)
-	EdUi.hint(lay, "h1 is the ground. Cave chunks add h2 (cave ceiling) and h3 (cave floor).  [P] / [H] cycle h1 → h2 → h3.")
+	var l_row := HBoxContainer.new()
+	for b in [["◀", -1, "Previous sheet ([Shift+P])"], ["▶", 1, "Next sheet ([P] / [H])"]]:
+		var dir: int = b[1]
+		var btn := EdUi.button(l_row, b[0] as String, func() -> void: step_layer(dir), b[2] as String)
+		btn.size_flags_horizontal = Control.SIZE_FILL
+		btn.custom_minimum_size.x = 30
+	_layer_label = EdUi.label(l_row, describe_sheet(layer))
+	lay.add_child(l_row)
+	EdUi.hint(lay, "h1 is the ground. Each cave level adds a ceiling and a floor under it: h2 / h3, then h4 / h5, ...  [P] / [H] next, [Shift+P] previous.")
 
 	var sel := EdUi.section(root, "Vertex selection")
 	_sel_label = EdUi.label(sel, "No vertex selected")
@@ -601,12 +662,16 @@ func build_page(root: VBoxContainer) -> void:
 		["Toggle cave  C", func() -> void: _chunk_action(toggle_cave_at), "Make this chunk a cave chunk (h2/h3), or revert it to biome"],
 		["Toggle ocean  O", func() -> void: _chunk_action(toggle_ocean_at), "Make this chunk ocean (water sheet at Water Y), or not"],
 	])
+	EdUi.button_row(chunk, [
+		["Add level  L", func() -> void: _chunk_action(add_level_at), "Add a cave level under this chunk's lowest floor"],
+		["Remove level  Shift+L", func() -> void: _chunk_action(remove_level_at), "Remove this chunk's lowest cave level"],
+	])
 	_water_y_edit = EdUi.float_field(chunk, "Water Y", water_height, func(v: float) -> void: water_height = v, -INF, INF,
 		"Height of the sheet [O] puts on an ocean chunk (also on the Water page)")
 	EdUi.hint(chunk, "The buttons act on the chunk last under the cursor in the 3D view (shown above); [C] / [O] act on the chunk under the cursor.")
 
 	var keys := EdUi.section(root, "Keys", true)
-	EdUi.hint(keys, "[E] / [Q] raise / lower (Ctrl: fine)   [F] smooth   [G] fill holes   [X] hole (Ctrl: one vertex, Alt: a cell)\n[N] snap layers   [Alt+N] / [Ctrl+Alt+N] glue / unglue   [Scroll] brush radius\n[C] cave chunk   [O] ocean chunk   [P] / [H] layer\n[F1] every shortcut")
+	EdUi.hint(keys, "[E] / [Q] raise / lower (Ctrl: fine)   [F] smooth   [G] fill holes   [X] hole (Ctrl: one vertex, Alt: a cell)\n[N] snap layers   [Alt+N] / [Ctrl+Alt+N] glue / unglue   [Scroll] brush radius\n[C] cave chunk   [L] / [Shift+L] add / remove cave level   [O] ocean chunk   [P] / [H] layer (Shift: back)\n[F1] every shortcut")
 
 
 # The page follows the real state, however it changed: scroll resizes the
@@ -616,7 +681,8 @@ func sync_page() -> void:
 	EdUi.set_value(_radius_edit, brush_r)
 	EdUi.set_value(_strength_edit, brush_str)
 	EdUi.set_value(_water_y_edit, water_height)
-	EdUi.set_toggle(_layer_btns, layer)
+	var lt := describe_sheet(layer)
+	if _layer_label.text != lt: _layer_label.text = lt
 	var none := _sel_verts.is_empty()
 	for b in _sel_buttons:
 		if b.disabled != none: b.disabled = none

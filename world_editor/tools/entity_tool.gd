@@ -106,13 +106,16 @@ func _entry_json(e: Dictionary) -> String:
 # Incoming chests always get fresh ids: the fragment numbered its own, and
 # an id must never be reused (it keys who has looted the chest).
 # Returns how many were imported.
-func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int:
+# `turns` clockwise quarter turns in `foot`, the fragment's footprint, first
+# (see EditorWorldData.rotate_quarter_turns), then the offset.
+func import_from(fragment_path: String, offset_x: float, offset_z: float, turns: int = 0, foot: Rect2 = Rect2()) -> int:
 	var data := EdFiles.read_json_array(path_for(fragment_path))
 	if data.is_empty(): return 0
 	var incoming: Array = []
 	for e in data:
 		if not ((e as Dictionary).has("x") and (e as Dictionary).has("z")): continue
 		var d := _normalized(e as Dictionary)
+		turn_entity(d, turns, foot)
 		d["x"] = snappedf(float(d["x"]) + offset_x, 0.1)
 		d["z"] = snappedf(float(d["z"]) + offset_z, 0.1)
 		incoming.append(d)
@@ -133,6 +136,15 @@ func import_from(fragment_path: String, offset_x: float, offset_z: float) -> int
 	selected = -1
 	rebuild()
 	return incoming.size()
+
+
+# Turns an entity's place and facing like EditorWorldData.rotate_quarter_turns.
+static func turn_entity(d: Dictionary, turns: int, foot: Rect2) -> void:
+	if posmod(turns, 4) == 0: return
+	var p := EditorWorldData.turn_point(Vector2(float(d["x"]), float(d["z"])), turns, foot)
+	d["x"] = snappedf(p.x, 0.1)
+	d["z"] = snappedf(p.y, 0.1)
+	d["rot_y"] = snappedf(EditorWorldData.turn_angle(float(d.get("rot_y", 0.0)), turns), 0.01)
 
 
 # JSON numbers load as floats — keep counts and ids as ints so the file round-trips cleanly.

@@ -12,6 +12,10 @@ const WorldData = preload("res://world/world_data.gd")
 @export var max_pending_builds := 4       # worker tasks in flight at once
 @export var finalize_budget_msec := 4.0   # main-thread node creation per frame
 
+# The world file to show; set before the node enters the tree (the agent
+# render tool, world_editor/agent/, points it at any world).
+var world_path := "res://world.bin"
+
 var _wd: RefCounted = null
 var _loaded: Dictionary = {}    # chunk index -> Node3D
 var _pending: Dictionary = {}   # chunk index -> WorkerThreadPool task id
@@ -22,7 +26,7 @@ var _wanted: Array[int] = []    # indices within view_radius not yet loaded, nea
 
 func _ready() -> void:
 	_wd = WorldData.new()
-	if _wd.load("res://world.bin"):
+	if _wd.load(world_path):
 		_wd.spawn_static(self)
 	else:
 		_wd = null

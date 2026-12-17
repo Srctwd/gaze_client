@@ -1,14 +1,33 @@
 class_name EditorWorldData
 extends RefCounted
 
-const MAGIC    := 0x47574C41  # "GWLA" (v10) — GWL8 layout, each static object gains a u8 terrain layer
+const MAGIC    := 0x47574C42  # "GWLB" (v11) — GWLA layout, a cave chunk stores a level count + a ceiling and floor per level
+const MAGIC_VA := 0x47574C41  # "GWLA" (v10) — still loads; every cave chunk has one level
 const MAGIC_V9 := 0x47574C39  # "GWL9" — still loads; its pillar section is dropped, objects on layer 0
 const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; objects on layer 0
 const MAGIC_V7 := 0x47574C37  # "GWL7" — still loads; its biome material/spawner fields are skipped
-const SHEETS   := ["h1", "h2", "h3"]  # a static object's layer indexes this
+# Terrain sheets, top down: h1 the surface, then per cave level its ceiling
+# and its floor (h2/h3, h4/h5, ...). A static object's layer is a sheet index.
+const MAX_CAVE_LEVELS := 15
+const MAX_SHEETS      := 1 + 2 * MAX_CAVE_LEVELS
+const CLOSED_ROCK     := 0.3   # a closed cave level: ceiling = floor, this far under the sheet over it
+
+static func sheet_name(k: int) -> String:
+	return "h%d" % (k + 1)
+
+# "h3" -> 2; -1 for anything that isn't a sheet name.
+static func sheet_index(layer: String) -> int:
+	if not layer.begins_with("h") or not layer.substr(1).is_valid_int(): return -1
+	var k := layer.substr(1).to_int() - 1
+	return k if k >= 0 and k < MAX_SHEETS else -1
+
+# Ceilings are the even sheet names (h2, h4, ...), floors the odd ones past h1.
+static func is_ceiling_sheet(k: int) -> bool:
+	return k % 2 == 1
 const RampMesh := preload("res://world/ramp_mesh.gd")
 
-# Chunk types. Caves store three terrain sheets (h1/h2/h3), everything else
+# Chunk types. Caves store h1 plus a ceiling and a floor per level (keys
+# "h2".."hN"; "h2"/"h3" are empty arrays on other chunks), everything else
 # just h1. Ocean chunks also get a water rect covering the whole chunk (see
 # toggle_ocean_chunk) — that rect is the water sheet the server knows about.
 const CHUNK_TERRAIN    := 1
@@ -22,6 +41,28 @@ static func is_cave_type(t: int) -> bool:
 static func is_ocean_type(t: int) -> bool:
 	return t == CHUNK_OCEAN or t == CHUNK_OCEAN_CAVE
 
+# Sheet `layer` of chunk dict c, empty when the chunk doesn't have it.
+static func sheet_of(c: Dictionary, layer: String) -> PackedFloat32Array:
+	return c.get(layer, PackedFloat32Array())
+
+# How many sheets chunk dict c has: 1, or 1 + 2 * its cave levels.
+static func chunk_sheet_count(c: Dictionary) -> int:
+	var k := 1
+	while k < MAX_SHEETS and not sheet_of(c, sheet_name(k)).is_empty(): k += 1
+	return k if k % 2 == 1 else k - 1
+
+func sheet_count(i: int) -> int:
+	return chunk_sheet_count(_chunks[i])
+
+func cave_levels(i: int) -> int:
+	return (sheet_count(i) - 1) / 2
+
+# The most sheets any chunk has (1 in a world without caves).
+func most_sheets() -> int:
+	var most := 1
+	for c in _chunks: most = maxi(most, chunk_sheet_count(c))
+	return most
+
 var chunk_cells : int
 var chunks_x    : int
 var chunks_z    : int
@@ -32,14 +73,16 @@ var world_ox    : float = 0.0  # derived: origin_cx * chunk_cells * cell_size
 var world_oz    : float = 0.0
 
 var _chunks         : Array = []
-var _static_objects : Array = []  # [{type, x, z, radius, height, layer}] — layer: sheet the base stands on (0 h1, 1 h2, 2 h3)
+var _static_objects : Array = []  # [{type, x, z, radius, height, layer}] — layer: sheet index the base stands on (0 h1, 1 h2, 2 h3, ...)
 var _water_rects    : Array = []  # {x, z, width, depth, y}
 var _biomes         : Array = []  # [{id, name, props[]}] — visual only (prop scatter)
 var _prop_types     : Array = []  # [String path, ...]
 var _prop_instances : Array = []  # [{type_idx, x, y, z, rot_y, sx, sy, sz}]
 var _walls          : Array = []  # [{type, x, z, half_x, half_z, rot_y, height, y_offset, low_height, openings[]}] — OBB wall colliders (low_height >= 0: a ramp, see world/ramp_mesh.gd)
 var _chunk_roots    : Array = []
-# h1/h2 vertex pairs that move together (cave entrances). Editor-only and
+# Vertex pairs that move together (cave entrances): a surface or floor sheet
+# and the ceiling under it (h1/h2, h3/h4, ...). Keyed Vector3i(grid x, grid z,
+# upper sheet index) -> {vertex idx: true}. Editor-only and
 # in-memory: never saved, cleared whenever the chunk array is rebuilt.
 # Keyed by grid chunk coord (survives add_chunk_at re-indexing) -> {vertex idx: true}.
 var _glue           : Dictionary = {}
@@ -73,6 +116,7 @@ var _mat_v_h1: StandardMaterial3D
 var _mat_v_h2: StandardMaterial3D
 var _mat_v_h3: StandardMaterial3D
 var _mat_v_glue: StandardMaterial3D
+var _mat_ghost: StandardMaterial3D   # the surface over a cave, see-through (cave tab)
 
 func _init() -> void:
 	_cell_remap.resize(256)
@@ -83,7 +127,9 @@ func _init() -> void:
 	_mat_v_h1 = _make_unshaded(Color(0.2, 1.0, 0.2))    # lime green
 	_mat_v_h2 = _make_unshaded(Color(1.0, 0.0, 1.0))    # magenta
 	_mat_v_h3 = _make_unshaded(Color(0.0, 0.9, 1.0))    # cyan
-	_mat_v_glue = _make_unshaded(Color(1.0, 0.85, 0.0)) # yellow — glued h1/h2 pair
+	_mat_v_glue = _make_unshaded(Color(1.0, 0.85, 0.0)) # yellow — glued pair (h1/h2, h3/h4, ...)
+	_mat_ghost = _make_mat(Color(0.75, 0.85, 1.0, 0.22))
+	_mat_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 func _make_mat(color: Color) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -129,14 +175,15 @@ func create_new(cx: int, cz: int, cells: int, csize: float, base_h: float) -> vo
 
 
 var _box_offset: int = 0
-var _object_layers: bool = false  # GWLA: each static object record ends with a u8 layer
+var _object_layers: bool = false  # GWLA+: each static object record ends with a u8 layer
+var _cave_levels: bool = false    # GWLB: cave chunk data starts with a u8 level count
 var _legacy_biomes: bool = false  # true while loading GWL7 — biome records carry material + spawner fields
 
 # Returns the static-object section offset, or -1 if the file isn't GWL7/GWL8/GWL9/GWLA.
 func _load_header(f: FileAccess) -> int:
 	var magic := f.get_32()
-	if magic != MAGIC and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
-		push_error("EditorWorldData: unsupported world format — only GWL7/GWL8/GWL9/GWLA are supported")
+	if magic != MAGIC and magic != MAGIC_VA and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
+		push_error("EditorWorldData: unsupported world format — only GWL7/GWL8/GWL9/GWLA/GWLB are supported")
 		return -1
 	_legacy_biomes = magic == MAGIC_V7
 	chunk_cells = f.get_32()
@@ -150,7 +197,8 @@ func _load_header(f: FileAccess) -> int:
 	var static_offset := f.get_32()
 	_box_offset = f.get_32()
 	if magic == MAGIC_V9: f.get_32()  # pillar_offset — pillars are gone
-	_object_layers = magic == MAGIC
+	_object_layers = magic == MAGIC or magic == MAGIC_VA
+	_cave_levels = magic == MAGIC
 	return static_offset
 
 func load(path: String) -> bool:
@@ -180,14 +228,13 @@ func load(path: String) -> bool:
 	_glue.clear()
 	for i in range(total):
 		f.seek(offsets[i])
-		var h1 := f.get_buffer(cells * 4).to_float32_array()
-		var h2 := PackedFloat32Array()
-		var h3 := PackedFloat32Array()
+		var levels := 0
 		if is_cave_type(types[i]):
-			h2 = f.get_buffer(cells * 4).to_float32_array()
-			h3 = f.get_buffer(cells * 4).to_float32_array()
-
-		_chunks.append({ "type": types[i], "biome": biomes_[i], "h1": h1, "h2": h2, "h3": h3 })
+			levels = clampi(f.get_8() if _cave_levels else 1, 1, MAX_CAVE_LEVELS)
+		var chunk := { "type": types[i], "biome": biomes_[i], "h2": PackedFloat32Array(), "h3": PackedFloat32Array() }
+		for k in range(1 + 2 * levels):
+			chunk[sheet_name(k)] = f.get_buffer(cells * 4).to_float32_array()
+		_chunks.append(chunk)
 
 	_static_objects.clear()
 	f.seek(static_offset)
@@ -259,26 +306,27 @@ func load(path: String) -> bool:
 			_walls.append({ "type": bt, "x": bx, "z": bz, "half_x": bhx, "half_z": bhz, "rot_y": bry, "height": bh, "y_offset": byo, "low_height": blow, "openings": openings })
 
 	f.close()
-	_stitch_all_borders("h1")
-	_stitch_all_borders("h2")
-	_stitch_all_borders("h3")
+	for k in range(most_sheets()):
+		_stitch_all_borders(sheet_name(k))
 	return true
 
 
 # Whole-file rewrite of the world in memory.
 func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dictionary = {}) -> bool:
+	# A floor that nearly touches the floor (or surface) over it meets it.
 	var snap_dist := cell_size * 0.25
 	for c in _chunks:
 		var chunk: Dictionary = c
 		if not is_cave_type(chunk["type"]): continue
-		var h1: PackedFloat32Array = chunk["h1"]
-		var h3: PackedFloat32Array = chunk["h3"]
-		for i in range(h1.size()):
-			if is_nan(h1[i]) or is_nan(h3[i]): continue
-			if absf(h1[i] - h3[i]) < snap_dist:
-				var mid: float = (h1[i] as float + h3[i] as float) * 0.5
-				h1[i] = mid
-				h3[i] = mid
+		for k in range(2, chunk_sheet_count(chunk), 2):
+			var up: PackedFloat32Array = chunk[sheet_name(k - 2)]
+			var lo: PackedFloat32Array = chunk[sheet_name(k)]
+			for i in range(up.size()):
+				if is_nan(up[i]) or is_nan(lo[i]): continue
+				if absf(up[i] - lo[i]) < snap_dist:
+					var mid: float = (up[i] as float + lo[i] as float) * 0.5
+					up[i] = mid
+					lo[i] = mid
 
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -296,7 +344,7 @@ func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dicti
 		offsets.append(cursor)
 		cursor += cells * 4
 		if is_cave_type(_chunks[i].type):
-			cursor += cells * 4 * 2
+			cursor += 1 + cells * 4 * (sheet_count(i) - 1)  # level count + the cave sheets
 	var static_off := cursor
 
 	f.store_32(MAGIC)
@@ -319,10 +367,10 @@ func save(path: String, object_type_defs: Dictionary = {}, wall_type_defs: Dicti
 		f.store_32(offsets[i])
 
 	for i in range(total):
-		f.store_buffer((_chunks[i].h1 as PackedFloat32Array).to_byte_array())
-		if is_cave_type(_chunks[i].type):
-			f.store_buffer((_chunks[i].h2 as PackedFloat32Array).to_byte_array())
-			f.store_buffer((_chunks[i].h3 as PackedFloat32Array).to_byte_array())
+		var cave := is_cave_type(_chunks[i].type)
+		if cave: f.store_8(cave_levels(i))
+		for k in range(sheet_count(i) if cave else 1):
+			f.store_buffer((_chunks[i][sheet_name(k)] as PackedFloat32Array).to_byte_array())
 
 	_write_objects(f, _static_objects)
 	_write_water_rects(f, _water_rects)
@@ -737,15 +785,16 @@ func add_chunk_at(grid_cx: int, grid_cz: int) -> bool:
 	return true
 
 func add_static_object(type: int, x: float, z: float, radius: float, height: float, layer: int = 0) -> void:
-	_static_objects.append({ "type": type, "x": x, "z": z, "radius": radius, "height": height, "layer": clampi(layer, 0, 2) })
+	_static_objects.append({ "type": type, "x": x, "z": z, "radius": radius, "height": height, "layer": clampi(layer, 0, MAX_SHEETS - 1) })
 
-# Sheet (0 h1, 1 h2, 2 h3) whose height at (wx, wz) is nearest wy — the one a
-# placement ray hit there.
+# Sheet index (0 h1, 1 h2, 2 h3, ...) whose height at (wx, wz) is nearest wy —
+# the one a placement ray hit there.
 func sheet_at(wx: float, wy: float, wz: float) -> int:
 	var best := 0
 	var best_d := INF
-	for n in range(3):
-		var h := get_layer_height_at(wx, wz, SHEETS[n])
+	var i := _chunk_at(wx, wz)
+	for n in range(sheet_count(i) if i >= 0 else 1):
+		var h := get_layer_height_at(wx, wz, sheet_name(n))
 		if not is_nan(h) and absf(h - wy) < best_d:
 			best_d = absf(h - wy)
 			best = n
@@ -754,8 +803,10 @@ func sheet_at(wx: float, wy: float, wz: float) -> int:
 # Floor of sheet `layer` at (wx, wz), falling through a hole in it to the
 # first sheet under it — as the server's World::object_base / floor_on.
 func sheet_floor_at(wx: float, wz: float, layer: int) -> float:
-	for n in range(clampi(layer, 0, 2), 3):
-		var h := get_layer_height_at(wx, wz, SHEETS[n])
+	var i := _chunk_at(wx, wz)
+	var count := sheet_count(i) if i >= 0 else 1
+	for n in range(clampi(layer, 0, count - 1), count):
+		var h := get_layer_height_at(wx, wz, sheet_name(n))
 		if not is_nan(h): return h
 	return 0.0
 
@@ -1220,7 +1271,7 @@ func _set_h1_material(i: int, mat: Material) -> void:
 	for tile in root.get_meta("tiles") as Array:
 		if tile == null: continue
 		var mi := (tile as Node3D).get_node_or_null("h1") as MeshInstance3D
-		if mi: mi.material_override = mat
+		if mi: mi.set_surface_override_material(0, mat)
 
 
 func _refresh_all_cells() -> void:
@@ -1355,23 +1406,23 @@ func cells_restore(snap: Dictionary) -> void:
 # ── Undo helpers ─────────────────────────────────────────────────────────────
 # Terrain undo copies only the chunks a stroke touches (main.gd decides which),
 # so these work per chunk, keyed by grid coord so the key survives
-# add_chunk_at re-indexing. A chunk's state is its type, its h1/h2/h3 heights
+# add_chunk_at re-indexing. A chunk's state is its type, its sheets' heights
 # (PackedFloat32Array copies, NaN holes included), its glue, and its ocean sheet: the water rect covering exactly this
 # chunk that [O] adds. Ocean sheets belong to terrain undo; object undo
 # handles every other water rect (see is_ocean_sheet).
 
 func terrain_chunk_state(i: int) -> Dictionary:
 	var c: Dictionary = _chunks[i]
-	var g = _glue.get(_chunk_grid_key(i))
 	var sheets: Array = []
 	for k in _ocean_sheet_indices(i):
 		sheets.append((_water_rects[k] as Dictionary).duplicate(true))
+	var heights: Array = []
+	for k in range(maxi(sheet_count(i), 3)):
+		heights.append(sheet_of(c, sheet_name(k)).duplicate())
 	return {
 		"type": c["type"],
-		"h1": (c["h1"] as PackedFloat32Array).duplicate(),
-		"h2": (c["h2"] as PackedFloat32Array).duplicate(),
-		"h3": (c["h3"] as PackedFloat32Array).duplicate(),
-		"glue": (g as Dictionary).duplicate() if g != null else null,
+		"heights": heights,
+		"glue": _chunk_glue(i),
 		"sheets": sheets,
 	}
 
@@ -1387,10 +1438,8 @@ func terrain_restore(states: Dictionary) -> void:
 		var s: Dictionary = states[key]
 		var c: Dictionary = _chunks[i]
 		c["type"] = s["type"]
-		for layer in ["h1", "h2", "h3"]:
-			c[layer] = (s[layer] as PackedFloat32Array).duplicate()
-		if s["glue"] == null: _glue.erase(key)
-		else: _glue[key] = (s["glue"] as Dictionary).duplicate()
+		_set_chunk_sheets(c, s["heights"])
+		_set_chunk_glue(i, s["glue"])
 		var idx := _ocean_sheet_indices(i)
 		idx.reverse()
 		for k in idx: _water_rects.remove_at(k)
@@ -1405,6 +1454,41 @@ func terrain_restore(states: Dictionary) -> void:
 					to_rebuild[nz * chunks_x + nx] = true
 	for i in to_rebuild:
 		rebuild_chunk(i)
+
+
+# Replaces chunk dict c's sheets with copies of `heights` (h1, h2, ...).
+func _set_chunk_sheets(c: Dictionary, heights: Array) -> void:
+	for k in range(1, MAX_SHEETS):
+		c.erase(sheet_name(k))
+	for k in range(heights.size()):
+		c[sheet_name(k)] = (heights[k] as PackedFloat32Array).duplicate()
+	if not c.has("h2"): c["h2"] = PackedFloat32Array()
+	if not c.has("h3"): c["h3"] = PackedFloat32Array()
+
+
+# Every glued pair of chunk i: {upper sheet index: {vertex idx: true}} copies.
+func _chunk_glue(i: int) -> Dictionary:
+	var out := {}
+	var g := _chunk_grid_key(i)
+	for key in _glue:
+		var k: Vector3i = key
+		if k.x == g.x and k.y == g.y: out[k.z] = (_glue[key] as Dictionary).duplicate()
+	return out
+
+
+func _set_chunk_glue(i: int, pairs: Dictionary) -> void:
+	_erase_chunk_glue(i)
+	var g := _chunk_grid_key(i)
+	for upper in pairs:
+		_glue[Vector3i(g.x, g.y, upper as int)] = (pairs[upper] as Dictionary).duplicate()
+
+
+# Drops chunk i's glue on the pair under sheet `upper`, or all of it (-1).
+func _erase_chunk_glue(i: int, upper: int = -1) -> void:
+	var g := _chunk_grid_key(i)
+	for key in _glue.keys():
+		var k: Vector3i = key
+		if k.x == g.x and k.y == g.y and (upper < 0 or k.z == upper): _glue.erase(key)
 
 
 # Indices into _water_rects of chunk i's ocean sheet(s), ascending.
@@ -1465,16 +1549,85 @@ func make_cave_chunk(wx: float, wz: float, ceil_offset: float = -3.0, floor_offs
 func _promote_to_cave(i: int, ceil_offset: float = -3.0, floor_offset: float = -8.0) -> void:
 	var c: Dictionary = _chunks[i]
 	c["type"] = CHUNK_OCEAN_CAVE if is_ocean_type(c["type"]) else CHUNK_CAVE
-	var h1: PackedFloat32Array = c["h1"]
-	var h2 := PackedFloat32Array()
-	var h3 := PackedFloat32Array()
-	h2.resize(h1.size())
-	h3.resize(h1.size())
-	for j in range(h1.size()):
-		h2[j] = h1[j] + ceil_offset
-		h3[j] = h1[j] + floor_offset
-	c["h2"] = h2
-	c["h3"] = h3
+	c["h2"] = PackedFloat32Array()
+	c["h3"] = PackedFloat32Array()
+	_append_level(i, ceil_offset, floor_offset)
+
+
+# Adds a cave level under chunk i's lowest sheet: a ceiling and a floor at
+# these offsets from it (a hole in it counts as y = 0). Returns false at
+# MAX_CAVE_LEVELS. The chunk must already be a cave, except from
+# _promote_to_cave.
+func _append_level(i: int, ceil_offset: float, floor_offset: float) -> bool:
+	var c: Dictionary = _chunks[i]
+	var count := chunk_sheet_count(c)
+	if (count - 1) / 2 >= MAX_CAVE_LEVELS: return false
+	var above: PackedFloat32Array = c[sheet_name(count - 1)]
+	var ceil_h := PackedFloat32Array()
+	var floor_h := PackedFloat32Array()
+	ceil_h.resize(above.size())
+	floor_h.resize(above.size())
+	for j in range(above.size()):
+		var a: float = 0.0 if is_nan(above[j]) else above[j]
+		ceil_h[j] = a + ceil_offset
+		floor_h[j] = a + floor_offset
+	c[sheet_name(count)] = ceil_h
+	c[sheet_name(count + 1)] = floor_h
+	return true
+
+
+# Adds a cave level to the chunk at (wx, wz), making it a cave first; the new
+# level is closed rock when both offsets are equal. Returns the new level
+# count, 0 when nothing changed.
+func add_cave_level(wx: float, wz: float, ceil_offset: float = -3.0, floor_offset: float = -8.0) -> int:
+	var i := _chunk_at(wx, wz)
+	if i < 0: return 0
+	if not is_cave_type((_chunks[i] as Dictionary)["type"]):
+		_promote_to_cave(i, ceil_offset, floor_offset)
+	elif not _append_level(i, ceil_offset, floor_offset):
+		return 0
+	_stitch_levels(i)
+	rebuild_chunk(i)
+	return cave_levels(i)
+
+
+# Drops the lowest cave level of the chunk at (wx, wz); the last one turns it
+# back into a plain chunk. Returns the levels left, -1 when nothing changed.
+func remove_cave_level(wx: float, wz: float) -> int:
+	var i := _chunk_at(wx, wz)
+	if i < 0: return -1
+	var c: Dictionary = _chunks[i]
+	if not is_cave_type(c["type"]): return -1
+	if cave_levels(i) <= 1:
+		revert_cave_chunk(wx, wz)
+		return 0
+	var count := sheet_count(i)
+	c.erase(sheet_name(count - 1))
+	c.erase(sheet_name(count - 2))
+	_erase_chunk_glue(i, count - 3)
+	rebuild_chunk(i)
+	return cave_levels(i)
+
+
+# Makes chunk i a cave with at least `levels` levels, every new one closed
+# rock CLOSED_ROCK under the sheet over it. Returns whether it changed.
+func ensure_cave_levels(i: int, levels: int) -> bool:
+	levels = mini(levels, MAX_CAVE_LEVELS)
+	if cave_levels(i) >= levels: return false
+	if not is_cave_type((_chunks[i] as Dictionary)["type"]):
+		_promote_to_cave(i, -CLOSED_ROCK, -CLOSED_ROCK)
+	while cave_levels(i) < levels:
+		_append_level(i, -CLOSED_ROCK, -CLOSED_ROCK)
+	_stitch_levels(i)
+	return true
+
+
+# Copies the shared border vertices of chunk i's sheets from its neighbours
+# that have them too, so a level added to one chunk lines up with the same
+# level next door.
+func _stitch_levels(i: int) -> void:
+	for k in range(1, sheet_count(i)):
+		_stitch_around(sheet_name(k), { i: true })
 
 
 func revert_cave_chunk(wx: float, wz: float) -> void:
@@ -1483,9 +1636,11 @@ func revert_cave_chunk(wx: float, wz: float) -> void:
 	var c: Dictionary = _chunks[i]
 	if not is_cave_type(c["type"]): return
 	c["type"] = CHUNK_OCEAN if is_ocean_type(c["type"]) else CHUNK_TERRAIN
+	for k in range(1, MAX_SHEETS):
+		c.erase(sheet_name(k))
 	c["h2"] = PackedFloat32Array()
 	c["h3"] = PackedFloat32Array()
-	_glue.erase(_chunk_grid_key(i))
+	_erase_chunk_glue(i)
 	rebuild_chunk(i)
 
 
@@ -1514,8 +1669,8 @@ func toggle_ocean_chunk(wx: float, wz: float, water_y: float) -> bool:
 	return ocean
 
 
-# Same triangle interpolation as _get_height_at, for any layer ("h1"/"h2"/"h3").
-# NAN outside the world, on a layer the chunk doesn't have (h2/h3 on plains),
+# Same triangle interpolation as _get_height_at, for any sheet ("h1".."hN").
+# NAN outside the world, on a sheet the chunk doesn't have (h2 on, on plains),
 # or over a hole — mirrors World::sample_layers on the server.
 func get_layer_height_at(wx: float, wz: float, layer: String) -> float:
 	var i := _chunk_at(wx, wz)
@@ -1538,6 +1693,29 @@ func get_layer_height_at(wx: float, wz: float, layer: String) -> float:
 	if rx + rz <= 1.0:
 		return h00 + (h10 - h00) * rx + (h01 - h00) * rz
 	return h11 + (h01 - h11) * (1.0 - rx) + (h10 - h11) * (1.0 - rz)
+
+
+# Every sheet's height at (wx, wz): [h1, h2, h3, ...] as far as the chunk has
+# sheets, NAN where a sheet has a hole. Interpolated where the cell is whole,
+# else the nearest vertex (so hole rims still read). Empty outside the world.
+# What the cave tab's cross-section draws.
+func sheets_at(wx: float, wz: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var i := _chunk_at(wx, wz)
+	if i < 0: return out
+	var c: Dictionary = _chunks[i]
+	var stride := chunk_cells + 1
+	var o := _chunk_origin(i)
+	var vx := clampi(roundi((wx - o.x) / cell_size), 0, chunk_cells)
+	var vz := clampi(roundi((wz - o.z) / cell_size), 0, chunk_cells)
+	for k in sheet_count(i):
+		var name := sheet_name(k)
+		var v := get_layer_height_at(wx, wz, name)
+		if is_nan(v):
+			var h: PackedFloat32Array = c.get(name, PackedFloat32Array())
+			v = h[vz * stride + vx] if h.size() == stride * stride else NAN
+		out.append(v)
+	return out
 
 
 func get_chunk_type(wx: float, wz: float) -> int:
@@ -1594,12 +1772,12 @@ func raise_brush(wx: float, wz: float, radius: float, amount: float, layer: Stri
 
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		if layer != "h1" and (not is_cave_type(c["type"]) or (c[layer] as PackedFloat32Array).is_empty()): continue
+		if layer != "h1" and (not is_cave_type(c["type"]) or sheet_of(c, layer).is_empty()): continue
 		var cx       := i % chunks_x
 		var cz       := i / chunks_x
 		var chunk_ox := ox + cx * chunk_cells * cell_size
 		var chunk_oz := oz + cz * chunk_cells * cell_size
-		var h: PackedFloat32Array = c[layer]
+		var h: PackedFloat32Array = sheet_of(c, layer)
 
 		var rng: Array = _brush_vertex_range(chunk_ox, chunk_oz, wx, wz, radius, stride)
 		rng_by_chunk[i] = rng
@@ -1645,7 +1823,7 @@ func nearest_vertex(wx: float, wz: float, layer: String = "h1") -> Vector3:
 	var px := o.x + vx * cell_size
 	var pz := o.z + vz * cell_size
 	if vx < 0 or vz < 0 or vx > chunk_cells or vz > chunk_cells: return Vector3(px, NAN, pz)
-	var h: PackedFloat32Array = (_chunks[i] as Dictionary)[layer]
+	var h: PackedFloat32Array = sheet_of(_chunks[i], layer)
 	if h.is_empty(): return Vector3(px, NAN, pz)
 	return Vector3(px, h[vz * (chunk_cells + 1) + vx], pz)
 
@@ -1684,7 +1862,7 @@ func _edit_vertices(points: Array, layer: String, f: Callable) -> bool:
 				var vz := gz - cz * chunk_cells
 				if vx < 0 or vz < 0 or vx >= stride or vz >= stride: continue
 				var i := cz * chunks_x + cx
-				var h: PackedFloat32Array = (_chunks[i] as Dictionary)[layer]
+				var h: PackedFloat32Array = sheet_of(_chunks[i], layer)
 				if h.is_empty(): continue
 				var idx := vz * stride + vx
 				if is_nan(h[idx]): continue
@@ -1719,12 +1897,12 @@ func fill_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 	var rng_by_chunk := {}
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		if layer != "h1" and (not is_cave_type(c["type"]) or (c[layer] as PackedFloat32Array).is_empty()): continue
+		if layer != "h1" and (not is_cave_type(c["type"]) or sheet_of(c, layer).is_empty()): continue
 		var cx: int = i % chunks_x
 		var cz: int = i / chunks_x
 		var cox := ox + cx * chunk_cells * cell_size
 		var coz := oz + cz * chunk_cells * cell_size
-		var h: PackedFloat32Array = c[layer]
+		var h: PackedFloat32Array = sheet_of(c, layer)
 		var rng: Array = _brush_vertex_range(cox, coz, wx, wz, radius, stride)
 		rng_by_chunk[i] = rng
 		if rng[0] > rng[1] or rng[2] > rng[3]: continue
@@ -1758,10 +1936,14 @@ func fill_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 	rebuild_area(wx - radius, wz - radius, wx + radius, wz + radius)
 
 
-# An h1 hole with nothing under it is just a pit into the void, so holing h1
-# promotes the chunk to a cave first and glues the hole's rim to h2 (h1 drops
-# onto the cave ceiling): every h1 hole is a cave entrance.
+# A hole in the surface or a cave floor with nothing under it is just a pit
+# into the void, so holing the lowest such sheet first adds a cave level under
+# it (holing h1 of a plain chunk makes it a cave), and the hole's rim is glued
+# to the ceiling under it: every such hole is an entrance into the level below.
 func hole_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> void:
+	var k := sheet_index(layer)
+	if k < 0: return
+	var opens := not is_ceiling_sheet(k)  # the surface or a floor: opens into the level below
 	var ox     := world_ox
 	var oz     := world_oz
 	var stride := chunk_cells + 1
@@ -1769,12 +1951,11 @@ func hole_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 	var rng_by_chunk := {}
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		if layer != "h1" and (not is_cave_type(c["type"]) or (c[layer] as PackedFloat32Array).is_empty()): continue
+		if k >= sheet_count(i): continue
 		var cx: int = i % chunks_x
 		var cz: int = i / chunks_x
 		var cox := ox + cx * chunk_cells * cell_size
 		var coz := oz + cz * chunk_cells * cell_size
-		var h: PackedFloat32Array = c[layer]
 		var rng: Array = _brush_vertex_range(cox, coz, wx, wz, radius, stride)
 		rng_by_chunk[i] = rng
 		if rng[0] > rng[1] or rng[2] > rng[3]: continue
@@ -1782,8 +1963,12 @@ func hole_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 			for vx in range(rng[0], rng[1] + 1):
 				var dist := sqrt((cox + vx*cell_size - wx)**2 + (coz + vz*cell_size - wz)**2)
 				if dist > radius or _masked_out(i, vx, vz): continue
-				if layer == "h1" and not is_cave_type(c["type"]):
-					_promote_to_cave(i)  # before the first NaN, so h2/h3 are derived from intact h1
+				if opens and k == sheet_count(i) - 1:
+					# before the first NaN, so the new level is derived from the intact sheet
+					if k == 0: _promote_to_cave(i)
+					elif _append_level(i, -3.0, -8.0): _stitch_levels(i)
+					else: continue
+				var h: PackedFloat32Array = sheet_of(c, layer)
 				h[vz * stride + vx] = NAN
 				dirty[i] = true
 	if dirty.is_empty(): return
@@ -1791,16 +1976,17 @@ func hole_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 	for i in dirty:
 		to_rebuild[i] = true
 		_mark_border_neighbors(to_rebuild, i, rng_by_chunk[i])
-	if layer == "h1":
-		_glue_hole_rims(dirty, rng_by_chunk)
-		_apply_glue("h2", to_rebuild)
+	if opens:
+		_glue_hole_rims(dirty, rng_by_chunk, k)
+		_apply_glue(sheet_name(k + 1), to_rebuild)
 	rebuild_area(wx - radius, wz - radius, wx + radius, wz + radius)
 
 
 func snap_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> void:
-	# h1↔h2 swap as before.
-	# h3: snaps to first valid layer above — h2 if solid, else h1 if solid, else skip.
-	if layer not in ["h1", "h2", "h3"]: return
+	# See _snap_value: h1 and h2 swap onto each other, a ceiling onto the
+	# sheet over it, a floor onto the first solid sheet over it.
+	var k := sheet_index(layer)
+	if k < 0: return
 	var ox     := world_ox
 	var oz     := world_oz
 	var stride := chunk_cells + 1
@@ -1808,13 +1994,12 @@ func snap_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 	var rng_by_chunk := {}
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		if not is_cave_type(c["type"]) or (c[layer] as PackedFloat32Array).is_empty(): continue
+		if not is_cave_type(c["type"]) or sheet_of(c, layer).is_empty(): continue
 		var cx: int = i % chunks_x
 		var cz: int = i / chunks_x
 		var cox := ox + cx * chunk_cells * cell_size
 		var coz := oz + cz * chunk_cells * cell_size
-		var src: PackedFloat32Array = c[layer]
-		var glued = _glue.get(_chunk_grid_key(i))
+		var src: PackedFloat32Array = sheet_of(c, layer)
 		var rng: Array = _brush_vertex_range(cox, coz, wx, wz, radius, stride)
 		rng_by_chunk[i] = rng
 		if rng[0] > rng[1] or rng[2] > rng[3]: continue
@@ -1822,7 +2007,7 @@ func snap_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 			for vx in range(rng[0], rng[1] + 1):
 				var idx := vz * stride + vx
 				if is_nan(src[idx]): continue
-				if layer != "h3" and glued != null and (glued as Dictionary).has(idx): continue
+				if _snap_keeps_glued(i, idx, k): continue
 				var dist := sqrt((cox + vx*cell_size - wx)**2 + (coz + vz*cell_size - wz)**2)
 				if dist > radius or _masked_out(i, vx, vz): continue
 				var val := _snap_value(c, idx, layer)
@@ -1835,23 +2020,32 @@ func snap_brush(wx: float, wz: float, radius: float, layer: String = "h1") -> vo
 
 
 # What N sets vertex idx of cave chunk c's `layer` to: h1 and h2 swap onto
-# each other, h3 goes to the first solid layer above it (h2, else h1). NAN =
-# nothing to snap to (the other layer is a hole there).
+# each other, any other ceiling goes onto the sheet over it, a floor onto the
+# first solid sheet over it. NAN = nothing to snap to (a hole there).
 func _snap_value(c: Dictionary, idx: int, layer: String) -> float:
-	var h1v: float = (c["h1"] as PackedFloat32Array)[idx]
-	var h2v: float = (c["h2"] as PackedFloat32Array)[idx]
-	match layer:
-		"h1": return h2v
-		"h2": return h1v
-		"h3": return h2v if not is_nan(h2v) else h1v
-	return NAN
+	var k := sheet_index(layer)
+	if k < 0 or k >= chunk_sheet_count(c): return NAN
+	if k == 0: return sheet_of(c, "h2")[idx] if chunk_sheet_count(c) > 1 else NAN
+	var above: float = sheet_of(c, sheet_name(k - 1))[idx]
+	if is_ceiling_sheet(k) or not is_nan(above): return above
+	return sheet_of(c, sheet_name(k - 2))[idx]
+
+
+# A glued vertex stays put when N would snap it onto its own glue partner
+# (h1 onto h2, a ceiling onto the sheet over it): glue already holds the two
+# together, GLUE_OFFSET apart.
+func _snap_keeps_glued(i: int, idx: int, k: int) -> bool:
+	if k == 0: return _is_glued(i, idx, 0)
+	if is_ceiling_sheet(k): return _is_glued(i, idx, k - 1)
+	return false
 
 
 # N with a terrain-mode vertex selection: snaps every selected vertex
 # (points: world x/z, y ignored), wherever the cursor is. Glued pairs are left
 # alone on h1/h2, as with the brush. Returns how many vertices moved.
 func snap_vertices(points: Array, layer: String = "h1") -> int:
-	if layer not in ["h1", "h2", "h3"]: return 0
+	var k := sheet_index(layer)
+	if k < 0: return 0
 	var stride := chunk_cells + 1
 	var dirty  := {}  # chunk -> [vx_min, vx_max, vz_min, vz_max] touched
 	var moved  := 0
@@ -1871,11 +2065,11 @@ func snap_vertices(points: Array, layer: String = "h1") -> int:
 				var i := cz * chunks_x + cx
 				var c: Dictionary = _chunks[i]
 				if not is_cave_type(c["type"]): continue
-				var h: PackedFloat32Array = c[layer]
+				var h: PackedFloat32Array = sheet_of(c, layer)
 				if h.is_empty(): continue
 				var idx := vz * stride + vx
 				if is_nan(h[idx]): continue
-				if layer != "h3" and _is_glued(i, idx): continue
+				if _snap_keeps_glued(i, idx, k): continue
 				if is_nan(new_h):
 					new_h = _snap_value(c, idx, layer)
 					if is_nan(new_h): continue
@@ -1912,12 +2106,12 @@ func smooth_brush(wx: float, wz: float, radius: float, strength: float, layer: S
 
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		if layer != "h1" and (not is_cave_type(c["type"]) or (c[layer] as PackedFloat32Array).is_empty()): continue
+		if layer != "h1" and (not is_cave_type(c["type"]) or sheet_of(c, layer).is_empty()): continue
 		var cxi: int = i % chunks_x
 		var czi: int = i / chunks_x
 		var cox  := ox + cxi * chunk_cells * cell_size
 		var coz  := oz + czi * chunk_cells * cell_size
-		var h: PackedFloat32Array = c[layer]
+		var h: PackedFloat32Array = sheet_of(c, layer)
 		var rng: Array = _brush_vertex_range(cox, coz, wx, wz, radius, stride)
 		rng_by_chunk[i] = rng
 		if rng[0] > rng[1] or rng[2] > rng[3]: continue
@@ -1942,7 +2136,7 @@ func smooth_brush(wx: float, wz: float, radius: float, strength: float, layer: S
 		var ci: int      = entry["ci"]
 		var idx: int     = entry["idx"]
 		var falloff: float = entry["falloff"]
-		var h: PackedFloat32Array = (_chunks[ci] as Dictionary)[layer]
+		var h: PackedFloat32Array = sheet_of(_chunks[ci], layer)
 		h[idx] = lerpf(h[idx] as float, mean, clampf(strength * falloff, 0.0, 1.0))
 		dirty[ci] = true
 
@@ -1955,12 +2149,159 @@ func smooth_brush(wx: float, wz: float, radius: float, strength: float, layer: S
 	rebuild_area(wx - radius, wz - radius, wx + radius, wz + radius)
 
 
-# Alt+click with the Snap tool. Glues (on) or unglues (off) the h1/h2 pairs
-# under the brush; the radius never drops below the cell half-diagonal, so a
-# click always catches at least the nearest vertex. On glue, the layer that
-# isn't `anchor` jumps to it ± GLUE_OFFSET. Returns how many pairs changed.
+# ── Cave carving (the Cave tab, the CLI's "cave" op) ──────────────────────────
+# A cave level is a ceiling sheet over a floor sheet; where the two meet the
+# rock is closed, where the ceiling is above the floor there's a void. Carving
+# shapes both together into a round tunnel: across a circle of `radius` around
+# (wx, wz) the cross-section is an ellipse `height` tall whose bottom is at
+# floor_y (the floor at the centre), so the ceiling and the floor close onto
+# each other at the edge, half way up. Carving only removes rock: a vertex
+# that's already open keeps the larger void. A ring one cell past the edge is
+# closed at that half-way height too, so the walls meet there instead of
+# rising as a slit to wherever the rock was closed before.
+
+const CAVE_MIN_ROCK := 0.3   # carving keeps this much rock under the sheet over the ceiling
+const CAVE_OPEN_EPS := 0.01  # a ceiling more than this over its floor is a void
+
+# floor_sheet: the floor's sheet index (2 h3, 4 h5, ...); missing levels are
+# added as closed rock. break_through: where the ellipse rises past the sheet
+# over the ceiling (the surface, or the floor of the level above), hole both
+# that sheet and the ceiling, gluing the hole's rim to the ceiling — an
+# entrance. Without it the ceiling stops CAVE_MIN_ROCK under that sheet.
+# Returns whether anything changed.
+func carve_cave(wx: float, wz: float, radius: float, height: float, floor_y: float,
+		floor_sheet: int, break_through: bool = false) -> bool:
+	if floor_sheet < 2 or is_ceiling_sheet(floor_sheet) or floor_sheet >= MAX_SHEETS: return false
+	if radius <= 0.0 or height <= 0.0: return false
+	var kf := floor_sheet
+	var kc := kf - 1
+	var ka := kf - 2
+	var reach := radius + cell_size
+	var stride := chunk_cells + 1
+	var half := height * 0.5
+	var mid := floor_y + half
+	var dirty := {}
+	var holed := {}
+	var grown := {}  # chunks that just got the level: rebuilt whole, their new sheets span the chunk
+	var rng_by_chunk := {}
+	for i in _chunks_near(wx, wz, reach):
+		var o := _chunk_origin(i)
+		var rng: Array = _brush_vertex_range(o.x, o.z, wx, wz, reach, stride)
+		if rng[0] > rng[1] or rng[2] > rng[3]: continue
+		if ensure_cave_levels(i, kf / 2): grown[i] = true
+		rng_by_chunk[i] = rng
+		var c: Dictionary = _chunks[i]
+		var ha: PackedFloat32Array = c[sheet_name(ka)]
+		var hc: PackedFloat32Array = c[sheet_name(kc)]
+		var hf: PackedFloat32Array = c[sheet_name(kf)]
+		var below := sheet_of(c, sheet_name(kf + 1))  # the next level's ceiling, if any
+		for vz in range(rng[2], rng[3] + 1):
+			for vx in range(rng[0], rng[1] + 1):
+				var d := Vector2(o.x + vx * cell_size - wx, o.z + vz * cell_size - wz).length()
+				if d > reach or _masked_out(i, vx, vz): continue
+				var idx := vz * stride + vx
+				var oc: float = hc[idx]
+				var of_: float = hf[idx]
+				if is_nan(of_): continue  # a hole in the floor stays one
+				var open := is_nan(oc) or oc - of_ > CAVE_OPEN_EPS  # a holed ceiling is open (an entrance)
+				if d > radius:
+					if is_nan(oc) or open: continue  # the ring only closes rock that's closed
+					var ring := mid if is_nan(ha[idx]) else minf(mid, (ha[idx] as float) - CAVE_MIN_ROCK)
+					hc[idx] = ring; hf[idx] = ring
+					dirty[i] = true
+					continue
+				var p := sqrt(maxf(1.0 - (d / radius) * (d / radius), 0.0))
+				var ct := mid + half * p
+				var ft := mid - half * p
+				if not below.is_empty() and not is_nan(below[idx]):
+					ft = maxf(ft, (below[idx] as float) + CAVE_MIN_ROCK)
+				# Whether this stamp reaches the sheet above is judged on its own
+				# shape: an open ceiling already up at that sheet (a glued mouth
+				# rim) mustn't count, or every stamp after a hole would hole on.
+				var reaches := ct
+				if open:
+					ct = maxf(ct, oc)
+					ft = minf(ft, of_)
+				var top: float = ha[idx]
+				if not is_nan(top) and reaches > top - CAVE_MIN_ROCK:
+					if break_through:
+						# the floor under the hole never comes up past the ground it replaces
+						ha[idx] = NAN
+						hc[idx] = NAN
+						hf[idx] = minf(ft, top)
+						holed[i] = true
+						dirty[i] = true
+						continue
+					ct = top - CAVE_MIN_ROCK
+					if open and not is_nan(oc): ct = maxf(ct, oc)  # a glued rim stays up
+				if not is_nan(oc): hc[idx] = maxf(ct, ft)
+				hf[idx] = ft
+				dirty[i] = true
+	if dirty.is_empty() and grown.is_empty(): return false
+	for k in [ka, kc, kf]:
+		_stitch_around(sheet_name(k), dirty)
+	var to_rebuild := {}
+	for i in dirty:
+		to_rebuild[i] = true
+		_mark_border_neighbors(to_rebuild, i, rng_by_chunk.get(i, [0, chunk_cells, 0, chunk_cells]))
+	if not holed.is_empty():
+		_glue_hole_rims(holed, rng_by_chunk, ka)
+		_apply_glue(sheet_name(ka), to_rebuild)  # the rim's ceiling comes up to the sheet over it
+	rebuild_area(wx - reach, wz - reach, wx + reach, wz + reach)
+	for i in grown: rebuild_chunk(i)
+	return true
+
+
+# Closes a cave level back to rock across the circle: its ceiling comes down
+# onto its floor. Holes stay. Returns whether anything changed.
+func close_cave(wx: float, wz: float, radius: float, floor_sheet: int) -> bool:
+	if floor_sheet < 2 or is_ceiling_sheet(floor_sheet): return false
+	var kc := floor_sheet - 1
+	var stride := chunk_cells + 1
+	var dirty := {}
+	var rng_by_chunk := {}
+	for i in _chunks_near(wx, wz, radius):
+		if floor_sheet >= sheet_count(i): continue
+		var o := _chunk_origin(i)
+		var rng: Array = _brush_vertex_range(o.x, o.z, wx, wz, radius, stride)
+		if rng[0] > rng[1] or rng[2] > rng[3]: continue
+		rng_by_chunk[i] = rng
+		var c: Dictionary = _chunks[i]
+		var hc: PackedFloat32Array = c[sheet_name(kc)]
+		var hf: PackedFloat32Array = c[sheet_name(floor_sheet)]
+		for vz in range(rng[2], rng[3] + 1):
+			for vx in range(rng[0], rng[1] + 1):
+				var d := Vector2(o.x + vx * cell_size - wx, o.z + vz * cell_size - wz).length()
+				if d > radius or _masked_out(i, vx, vz): continue
+				var idx := vz * stride + vx
+				if is_nan(hc[idx]) or is_nan(hf[idx]) or hc[idx] - hf[idx] <= CAVE_OPEN_EPS: continue
+				hc[idx] = hf[idx]
+				dirty[i] = true
+	if dirty.is_empty(): return false
+	_stitch_around(sheet_name(kc), dirty)
+	rebuild_area(wx - radius, wz - radius, wx + radius, wz + radius)
+	return true
+
+
+# The floor of the void on level `floor_sheet` at (wx, wz), or NAN where the
+# rock is closed (or there's no such level) — what the cave tab's pick reads.
+func cave_floor_at(wx: float, wz: float, floor_sheet: int) -> float:
+	var c := get_layer_height_at(wx, wz, sheet_name(floor_sheet - 1))
+	var f := get_layer_height_at(wx, wz, sheet_name(floor_sheet))
+	if is_nan(f): return NAN
+	if not is_nan(c) and c - f <= CAVE_OPEN_EPS: return NAN
+	return f
+
+
+# Alt+N. Glues (on) or unglues (off) the pairs under the brush that `anchor`
+# belongs to (h1/h2, h3/h4, ...: a surface or floor and the ceiling under it);
+# the radius never drops below the cell half-diagonal, so a click always
+# catches at least the nearest vertex. On glue, the sheet that isn't `anchor`
+# jumps to it ± GLUE_OFFSET. Returns how many pairs changed.
 func glue_brush(wx: float, wz: float, radius: float, anchor: String, on: bool) -> int:
-	if anchor not in ["h1", "h2"]: return 0
+	var k := sheet_index(anchor)
+	if k < 0: return 0
+	var upper := k - 1 if is_ceiling_sheet(k) else k
 	var r      := maxf(radius, cell_size * 0.75)
 	var stride := chunk_cells + 1
 	var changed := 0
@@ -1968,21 +2309,21 @@ func glue_brush(wx: float, wz: float, radius: float, anchor: String, on: bool) -
 	var rng_by_chunk := {}
 	for i in _chunks_near(wx, wz, r):
 		var c: Dictionary = _chunks[i]
-		if not is_cave_type(c["type"]) or (c["h2"] as PackedFloat32Array).is_empty(): continue
+		if not is_cave_type(c["type"]) or upper + 1 >= sheet_count(i): continue
 		var o   := _chunk_origin(i)
 		var rng: Array = _brush_vertex_range(o.x, o.z, wx, wz, r, stride)
 		rng_by_chunk[i] = rng
 		if rng[0] > rng[1] or rng[2] > rng[3]: continue
-		var h1: PackedFloat32Array = c["h1"]
-		var h2: PackedFloat32Array = c["h2"]
+		var hu: PackedFloat32Array = c[sheet_name(upper)]
+		var hl: PackedFloat32Array = c[sheet_name(upper + 1)]
 		for vz in range(rng[2], rng[3] + 1):
 			for vx in range(rng[0], rng[1] + 1):
 				var dist := sqrt((o.x + vx*cell_size - wx)**2 + (o.z + vz*cell_size - wz)**2)
 				if dist > r or _masked_out(i, vx, vz): continue
 				var idx := vz * stride + vx
-				if is_nan(h1[idx]) or is_nan(h2[idx]): continue
-				if _is_glued(i, idx) == on: continue
-				_glue_vertex(i, vx, vz, on)
+				if is_nan(hu[idx]) or is_nan(hl[idx]): continue
+				if _is_glued(i, idx, upper) == on: continue
+				_glue_vertex(i, vx, vz, on, upper)
 				changed += 1
 				dirty[i] = true
 	if dirty.is_empty(): return 0
@@ -2002,7 +2343,7 @@ func brush_vertex_positions(wx: float, wz: float, radius: float, layer: String) 
 	var stride := chunk_cells + 1
 	for i in _chunks_near(wx, wz, radius):
 		var c: Dictionary = _chunks[i]
-		var h: PackedFloat32Array = c[layer]
+		var h: PackedFloat32Array = sheet_of(c, layer)
 		if h.is_empty(): continue
 		var o   := _chunk_origin(i)
 		var rng: Array = _brush_vertex_range(o.x, o.z, wx, wz, radius, stride)
@@ -2023,15 +2364,16 @@ func _chunk_grid_key(i: int) -> Vector2i:
 	return Vector2i(origin_cx + i % chunks_x, origin_cz + i / chunks_x)
 
 
-func _is_glued(i: int, idx: int) -> bool:
-	var g = _glue.get(_chunk_grid_key(i))
-	return g != null and (g as Dictionary).has(idx)
+func _is_glued(i: int, idx: int, upper: int = 0) -> bool:
+	var g := _chunk_grid_key(i)
+	var p = _glue.get(Vector3i(g.x, g.y, upper))
+	return p != null and (p as Dictionary).has(idx)
 
 
 # Glues/unglues vertex (vx, vz) of chunk i plus its copies in neighbouring
 # chunks when it sits on a shared border — stitching copies border values
 # between chunks, so an unglued copy would overwrite the glued one.
-func _glue_vertex(i: int, vx: int, vz: int, on: bool) -> void:
+func _glue_vertex(i: int, vx: int, vz: int, on: bool, upper: int = 0) -> void:
 	var stride := chunk_cells + 1
 	var cx := i % chunks_x
 	var cz := i / chunks_x
@@ -2043,7 +2385,7 @@ func _glue_vertex(i: int, vx: int, vz: int, on: bool) -> void:
 			var lvx: int = vx - dx * chunk_cells
 			var lvz: int = vz - dz * chunk_cells
 			if lvx < 0 or lvz < 0 or lvx >= stride or lvz >= stride: continue
-			var key := Vector2i(origin_cx + ncx, origin_cz + ncz)
+			var key := Vector3i(origin_cx + ncx, origin_cz + ncz, upper)
 			if on:
 				if not _glue.has(key): _glue[key] = {}
 				(_glue[key] as Dictionary)[lvz * stride + lvx] = true
@@ -2051,49 +2393,54 @@ func _glue_vertex(i: int, vx: int, vz: int, on: bool) -> void:
 				(_glue[key] as Dictionary).erase(lvz * stride + lvx)
 
 
-# After an edit to `edited` (h1 or h2), moves the other layer of every glued
-# pair in chunk_ids to follow it, then re-stitches that layer's borders.
+# After an edit to sheet `edited`, moves the other sheet of every glued pair it
+# belongs to in chunk_ids (a surface or floor -> the ceiling under it, a
+# ceiling -> the sheet over it) to follow it, then re-stitches that sheet.
 func _apply_glue(edited: String, chunk_ids: Dictionary) -> void:
-	if _glue.is_empty() or edited not in ["h1", "h2"]: return
+	var k := sheet_index(edited)
+	if _glue.is_empty() or k < 0: return
+	var upper := k - 1 if is_ceiling_sheet(k) else k
+	var follower := sheet_name(upper if is_ceiling_sheet(k) else upper + 1)
 	var moved := false
 	for i in chunk_ids:
-		var g = _glue.get(_chunk_grid_key(i))
-		if g == null: continue
+		var g := _chunk_grid_key(i)
+		var p = _glue.get(Vector3i(g.x, g.y, upper))
+		if p == null: continue
 		var c: Dictionary = _chunks[i]
-		if not is_cave_type(c["type"]): continue
-		var h1: PackedFloat32Array = c["h1"]
-		var h2: PackedFloat32Array = c["h2"]
-		if h2.is_empty(): continue
-		for idx in (g as Dictionary):
-			if is_nan(h1[idx]) or is_nan(h2[idx]): continue
-			if edited == "h1": h2[idx] = (h1[idx] as float) - GLUE_OFFSET
-			else:              h1[idx] = (h2[idx] as float) + GLUE_OFFSET
+		if not is_cave_type(c["type"]) or upper + 1 >= chunk_sheet_count(c): continue
+		var hu: PackedFloat32Array = c[sheet_name(upper)]
+		var hl: PackedFloat32Array = c[sheet_name(upper + 1)]
+		for idx in (p as Dictionary):
+			if is_nan(hu[idx]) or is_nan(hl[idx]): continue
+			if is_ceiling_sheet(k): hu[idx] = (hl[idx] as float) + GLUE_OFFSET
+			else:                   hl[idx] = (hu[idx] as float) - GLUE_OFFSET
 			moved = true
-	if moved: _stitch_around("h2" if edited == "h1" else "h1", chunk_ids)
+	if moved: _stitch_around(follower, chunk_ids)
 
 
-# Glues every solid h1 vertex next to an h1 hole (8-neighbour) to h2, so the
-# hole's rim meets the cave ceiling. Scans each dirty chunk's brush range
+# Glues every solid vertex of sheet `upper` (the surface or a floor) next to
+# a hole in it (8-neighbour) to the ceiling under it, so the hole's rim meets
+# that ceiling. Scans each dirty chunk's brush range
 # plus one cell, which is where a rim can appear.
-func _glue_hole_rims(dirty: Dictionary, rng_by_chunk: Dictionary) -> void:
+func _glue_hole_rims(dirty: Dictionary, rng_by_chunk: Dictionary, upper: int = 0) -> void:
 	var stride := chunk_cells + 1
 	for i in dirty:
 		var c: Dictionary = _chunks[i]
-		if not is_cave_type(c["type"]) or (c["h2"] as PackedFloat32Array).is_empty(): continue
-		var h1: PackedFloat32Array = c["h1"]
+		if not is_cave_type(c["type"]) or upper + 1 >= chunk_sheet_count(c): continue
+		var hu: PackedFloat32Array = c[sheet_name(upper)]
 		var rng: Array = rng_by_chunk[i]
 		for vz in range(maxi(rng[2] - 1, 0), mini(rng[3] + 1, chunk_cells) + 1):
 			for vx in range(maxi(rng[0] - 1, 0), mini(rng[1] + 1, chunk_cells) + 1):
 				var idx := vz * stride + vx
-				if is_nan(h1[idx]) or _is_glued(i, idx): continue
+				if is_nan(hu[idx]) or _is_glued(i, idx, upper): continue
 				var on_rim := false
 				for dz in [-1, 0, 1]:
 					for dx in [-1, 0, 1]:
 						var nvx: int = vx + dx
 						var nvz: int = vz + dz
 						if nvx < 0 or nvz < 0 or nvx >= stride or nvz >= stride: continue
-						if is_nan(h1[nvz * stride + nvx]): on_rim = true
-				if on_rim: _glue_vertex(i, vx, vz, true)
+						if is_nan(hu[nvz * stride + nvx]): on_rim = true
+				if on_rim: _glue_vertex(i, vx, vz, true, upper)
 
 
 # Indices of the chunks whose area (edges included — border vertices are
@@ -2129,15 +2476,15 @@ func _stitch_around(layer: String, ids: Dictionary) -> void:
 					area[nz * chunks_x + nx] = true
 	for i in area:
 		if i % chunks_x == chunks_x - 1: continue
-		var lh: PackedFloat32Array = (_chunks[i] as Dictionary)[layer]
-		var rh: PackedFloat32Array = (_chunks[i + 1] as Dictionary)[layer]
+		var lh: PackedFloat32Array = sheet_of(_chunks[i], layer)
+		var rh: PackedFloat32Array = sheet_of(_chunks[i + 1], layer)
 		if lh.is_empty() or rh.is_empty(): continue
 		for vz in range(stride):
 			rh[vz * stride] = lh[vz * stride + chunk_cells]
 	for i in area:
 		if i / chunks_x == chunks_z - 1: continue
-		var th: PackedFloat32Array = (_chunks[i] as Dictionary)[layer]
-		var bh: PackedFloat32Array = (_chunks[i + chunks_x] as Dictionary)[layer]
+		var th: PackedFloat32Array = sheet_of(_chunks[i], layer)
+		var bh: PackedFloat32Array = sheet_of(_chunks[i + chunks_x], layer)
 		if th.is_empty() or bh.is_empty(): continue
 		for vx in range(stride):
 			bh[vx] = th[chunk_cells * stride + vx]
@@ -2147,15 +2494,15 @@ func _stitch_all_borders(layer: String = "h1") -> void:
 	var stride := chunk_cells + 1
 	for cz in range(chunks_z):
 		for cx in range(chunks_x - 1):
-			var lh: PackedFloat32Array = (_chunks[cz * chunks_x + cx] as Dictionary)[layer]
-			var rh: PackedFloat32Array = (_chunks[cz * chunks_x + cx + 1] as Dictionary)[layer]
+			var lh: PackedFloat32Array = sheet_of(_chunks[cz * chunks_x + cx], layer)
+			var rh: PackedFloat32Array = sheet_of(_chunks[cz * chunks_x + cx + 1], layer)
 			if lh.is_empty() or rh.is_empty(): continue
 			for vz in range(stride):
 				rh[vz * stride] = lh[vz * stride + chunk_cells]
 	for cz in range(chunks_z - 1):
 		for cx in range(chunks_x):
-			var th: PackedFloat32Array = (_chunks[cz * chunks_x + cx] as Dictionary)[layer]
-			var bh: PackedFloat32Array = (_chunks[(cz + 1) * chunks_x + cx] as Dictionary)[layer]
+			var th: PackedFloat32Array = sheet_of(_chunks[cz * chunks_x + cx], layer)
+			var bh: PackedFloat32Array = sheet_of(_chunks[(cz + 1) * chunks_x + cx], layer)
 			if th.is_empty() or bh.is_empty(): continue
 			for vx in range(stride):
 				bh[vx] = th[chunk_cells * stride + vx]
@@ -2274,29 +2621,91 @@ func _build_tile(i: int, t: int) -> Node3D:
 	var tile := Node3D.new()
 	var root := _chunk_roots[i] as Node3D
 	_add_layer(tile, i, chunk.h1, root.get_meta("h1_mat") as Material, _mat_v_h1, x0, x1, z0, z1, "h1")
-	if is_cave_type(chunk.type) and (chunk.h2 as PackedFloat32Array).size() > 0:
-		_add_layer(tile, i, chunk.h2, _mat_cave_surface, _mat_v_h2, x0, x1, z0, z1, "h2")
-		var g = _glue.get(_chunk_grid_key(i))
-		if g != null and not (g as Dictionary).is_empty():
-			var glued_h1 := PackedFloat32Array()
-			glued_h1.resize((chunk.h1 as PackedFloat32Array).size())
-			glued_h1.fill(NAN)
-			for idx in (g as Dictionary): glued_h1[idx] = chunk.h1[idx]
-			var vmg := _make_vertex_markers(glued_h1, _mat_v_glue, 1.8, x0, x1, z0, z1)
-			if vmg: tile.add_child(vmg)
-		_add_layer(tile, i, chunk.h3, _mat_cave_floor, _mat_v_h3, x0, x1, z0, z1, "h3")
+	var count := chunk_sheet_count(chunk) if is_cave_type(chunk.type) else 1
+	var g := _chunk_grid_key(i)
+	for k in range(1, count):
+		var layer := sheet_name(k)
+		if is_ceiling_sheet(k):
+			_add_layer(tile, i, chunk[layer], _mat_cave_surface, _mat_v_h2, x0, x1, z0, z1, layer)
+			# yellow markers on the glued vertices of the sheet over this ceiling
+			var p = _glue.get(Vector3i(g.x, g.y, k - 1))
+			if p != null and not (p as Dictionary).is_empty():
+				var up: PackedFloat32Array = chunk[sheet_name(k - 1)]
+				var glued := PackedFloat32Array()
+				glued.resize(up.size())
+				glued.fill(NAN)
+				for idx in (p as Dictionary): glued[idx] = up[idx]
+				var vmg := _make_vertex_markers(glued, _mat_v_glue, 1.8, x0, x1, z0, z1)
+				if vmg:
+					vmg.name = sheet_name(k - 1) + "_glue"
+					vmg.visible = _sheet_shown(i, k - 1) and not markers_hidden
+					tile.add_child(vmg)
+		else:
+			_add_layer(tile, i, chunk[layer], _mat_cave_floor, _mat_v_h3, x0, x1, z0, z1, layer)
 	return tile
+
+
+# Sheets with an index under sheet_cut aren't drawn (their collision stays),
+# so the cave tab can look into a level from above — only in chunks that have
+# sheet sheet_cut, so the rest of the world doesn't vanish. 0 shows everything.
+var sheet_cut := 0
+
+# markers_hidden hides the vertex / glue dots (the cave tab has no use for them).
+var markers_hidden := false
+# sheet_ghost: instead of hiding the sheets over sheet_cut, draw the surface
+# see-through (the ceilings between stay hidden: see-through on top of the
+# closed rock they lie on would flicker).
+var sheet_ghost := false
+
+func _sheet_shown(i: int, k: int) -> bool:
+	return k >= sheet_cut or sheet_count(i) <= sheet_cut
+
+func _node_shown(i: int, node_name: String) -> bool:
+	var k := sheet_index(node_name.get_slice("_", 0))
+	if k < 0: return true
+	if markers_hidden and node_name.contains("_"): return false
+	return _sheet_shown(i, k) or _ghosted(i, node_name)
+
+# Whether the mesh `node_name` of chunk i is drawn see-through (sheet_ghost).
+func _ghosted(i: int, node_name: String) -> bool:
+	return sheet_ghost and node_name == "h1" and not _sheet_shown(i, 0)
+
+func set_sheet_cut(n: int) -> void:
+	set_cave_view(n, markers_hidden, sheet_ghost)
+
+func set_cave_view(cut: int, hide_markers: bool, ghost: bool = false) -> void:
+	if cut == sheet_cut and hide_markers == markers_hidden and ghost == sheet_ghost: return
+	sheet_cut = cut
+	markers_hidden = hide_markers
+	sheet_ghost = ghost
+	for i in range(_chunk_roots.size()):
+		var root = _chunk_roots[i]
+		if root == null: continue
+		for tile in (root as Node3D).get_meta("tiles"):
+			if tile == null: continue
+			for child in (tile as Node3D).get_children():
+				if child is GeometryInstance3D:
+					var n := String(child.name)
+					(child as GeometryInstance3D).visible = _node_shown(i, n)
+					if child is MeshInstance3D and not n.contains("_"):
+						(child as MeshInstance3D).material_override = _mat_ghost if _ghosted(i, n) else null
 
 
 # One layer of a tile: mesh (named after the layer), vertex markers, collision.
 func _add_layer(tile: Node3D, i: int, h: PackedFloat32Array, mat: Material, marker_mat: StandardMaterial3D,
 		x0: int, x1: int, z0: int, z1: int, layer: String) -> void:
+	var shown := _sheet_shown(i, sheet_index(layer))
 	var mi := _make_mesh_instance(h, mat, x0, x1, z0, z1)
 	if mi:
 		mi.name = layer
+		mi.visible = shown or _ghosted(i, layer)
+		if _ghosted(i, layer): mi.material_override = _mat_ghost
 		tile.add_child(mi)
 	var vm := _make_vertex_markers(h, marker_mat, 1.0, x0, x1, z0, z1)
-	if vm: tile.add_child(vm)
+	if vm:
+		vm.name = layer + "_v"
+		vm.visible = shown and not markers_hidden
+		tile.add_child(vm)
 	var faces := _build_faces(h, x0, x1, z0, z1)
 	if faces.is_empty(): return
 	var body  := StaticBody3D.new()
@@ -2380,7 +2789,9 @@ func _make_mesh_instance(h: PackedFloat32Array, mat: Material, x0: int, x1: int,
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = mat
+	# The layer's own material sits on the surface: material_override is kept
+	# for the cave tab's see-through ghost, so clearing it restores this one.
+	mi.set_surface_override_material(0, mat)
 	return mi
 
 
@@ -2523,6 +2934,130 @@ func remove_props_in_radius(wx: float, wz: float, radius: float) -> int:
 	return removed
 
 
+# --- Quarter turns ---------------------------------------------------------
+# Turns the whole world `steps` quarter turns clockwise as seen from above
+# (north = -Z at the top, so one step makes what faced north face east), in
+# its own footprint: the corner chunk (origin_cx, origin_cz) stays where it
+# is and chunks_x / chunks_z swap on odd steps. Data only, for a fragment
+# before import or a world before spawn_into() — nothing on screen follows.
+#
+# Grid-point heights stay exact, but every cell is drawn as two triangles cut
+# along its tr-bl diagonal, and a quarter-turned cell would need the other
+# one: on odd steps a sloped cell's surface between its corners shifts a
+# little (centimetres on steep slopes, nothing on flat or evenly sloped ground).
+func rotate_quarter_turns(steps: int) -> void:
+	steps = posmod(steps, 4)
+	if steps == 0: return
+	var foot := footprint()
+	for _s in range(steps): _rotate_chunks_cw()
+	for o in _static_objects: _turn_xz(o as Dictionary, steps, foot)
+	for w in _walls:
+		_turn_xz(w as Dictionary, steps, foot)
+		w["rot_y"] = turn_angle(w["rot_y"] as float, steps)
+	for wr in _water_rects:
+		_turn_xz(wr as Dictionary, steps, foot)
+		if steps % 2 == 1:
+			var t: float = wr["width"]
+			wr["width"] = wr["depth"]
+			wr["depth"] = t
+	for pi_ in _prop_instances:
+		_turn_xz(pi_ as Dictionary, steps, foot)
+		pi_["rot_y"] = turn_angle(pi_["rot_y"] as float, steps)
+	_glue.clear()
+	vertex_mask.clear()
+	_cells_source = ""  # its chunk keys no longer match: don't merge it on save
+
+
+# The world's ground rectangle (x, z) in metres.
+func footprint() -> Rect2:
+	return Rect2(world_ox, world_oz, chunks_x * chunk_span(), chunks_z * chunk_span())
+
+
+# Where (x, z) inside `foot` lands after rotate_quarter_turns(steps) on the
+# world whose footprint that was — for things kept outside the .bin
+# (spawners, entities) that turn with it.
+static func turn_point(p: Vector2, steps: int, foot: Rect2) -> Vector2:
+	var u := p.x - foot.position.x
+	var v := p.y - foot.position.y
+	var w := foot.size.x
+	var d := foot.size.y
+	for _s in range(posmod(steps, 4)):
+		var nu := d - v
+		v = u
+		u = nu
+		var t := w
+		w = d
+		d = t
+	# To the millimetre, so float32 rounding doesn't creep in turn after turn.
+	return Vector2(snappedf(foot.position.x + u, 0.001), snappedf(foot.position.y + v, 0.001))
+
+
+# A rot_y (Godot's, about +Y) after `steps` clockwise quarter turns. Angles
+# that were quarter turns stay exact ones.
+static func turn_angle(rot_y: float, steps: int) -> float:
+	var r := wrapf(rot_y - PI * 0.5 * posmod(steps, 4), -PI, PI)
+	var q := roundf(r / (PI * 0.5))
+	if absf(r - q * PI * 0.5) < 1e-5:
+		r = 0.0 if q == 0.0 else q * PI * 0.5
+	return r
+
+
+func _turn_xz(d: Dictionary, steps: int, foot: Rect2) -> void:
+	var p := turn_point(Vector2(d["x"] as float, d["z"] as float), steps, foot)
+	d["x"] = p.x
+	d["z"] = p.y
+
+
+# One clockwise quarter turn of the chunk grid and of every grid inside a
+# chunk: chunk (cx, cz) goes to (chunks_z-1-cz, cx), vertex (a, b) to
+# (n-b, a), cell (a, b) to (n-1-b, a).
+func _rotate_chunks_cw() -> void:
+	var n := chunk_cells
+	var s := n + 1
+	var out: Array = []
+	out.resize(_chunks.size())
+	for cz in range(chunks_z):
+		for cx in range(chunks_x):
+			var c := (_chunks[cz * chunks_x + cx] as Dictionary).duplicate()
+			for k in range(MAX_SHEETS):
+				var sheet := sheet_name(k)
+				var h: PackedFloat32Array = c.get(sheet, PackedFloat32Array())
+				if h.size() != s * s: continue
+				var r := PackedFloat32Array()
+				r.resize(h.size())
+				for b in range(s):
+					for a in range(s):
+						r[a * s + (n - b)] = h[b * s + a]
+				c[sheet] = r
+			var cells: PackedByteArray = c.get("cells", PackedByteArray())
+			if cells.size() == n * n:
+				var rc := PackedByteArray()
+				rc.resize(cells.size())
+				for b in range(n):
+					for a in range(n):
+						rc[a * n + (n - 1 - b)] = cells[b * n + a]
+				c["cells"] = rc
+			c.erase("cells_mat")
+			out[cx * chunks_z + (chunks_z - 1 - cz)] = c
+	_chunks = out
+	var t := chunks_x
+	chunks_x = chunks_z
+	chunks_z = t
+
+
+# A fragment's painted cells, as load_cells() reads them but without building
+# the textures that show them (import remaps them into the open world's
+# palette). Before rotate_quarter_turns(): the file keys chunks by grid coord.
+func attach_cells(path: String) -> void:
+	var data := _read_cells(path)
+	if data.is_empty(): return
+	cell_palette = data[0]
+	for i in range(_chunks.size()):
+		var key := _chunk_grid(i)
+		if (data[1] as Dictionary).has(key):
+			(_chunks[i] as Dictionary)["cells"] = data[1][key]
+
+
 # --- Fragment import -------------------------------------------------------
 # Merges another EditorWorldData (loaded from a separate .bin) into this one at a
 # world-space offset. Always merges what it safely can — anything that can't
@@ -2608,6 +3143,7 @@ func _import_terrain(source: EditorWorldData, offset_x: float, offset_z: float, 
 	var chunk_off_x := int(round(offset_x / chunk_span))
 	var chunk_off_z := int(round(offset_z / chunk_span))
 	var imported := 0
+	var cell_map := PackedByteArray()  # fragment cell value -> this world's, built on first use
 	for sz in range(source.chunks_z):
 		for sx in range(source.chunks_x):
 			var dst_gcx := source.origin_cx + sx + chunk_off_x
@@ -2623,21 +3159,52 @@ func _import_terrain(source: EditorWorldData, offset_x: float, offset_z: float, 
 			if new_biome_id < 0:
 				continue  # biome conflicts with an existing same-named one — chunk intentionally skipped
 
-			_glue.erase(Vector2i(dst_gcx, dst_gcz))
-			_chunks[daz * chunks_x + dax] = {
+			_erase_chunk_glue(daz * chunks_x + dax)
+			var chunk := {
 				"type": src_chunk.type,
 				"biome": new_biome_id,
-				"h1": (src_chunk.h1 as PackedFloat32Array).duplicate(),
-				"h2": (src_chunk.h2 as PackedFloat32Array).duplicate(),
-				"h3": (src_chunk.h3 as PackedFloat32Array).duplicate(),
+				"h2": PackedFloat32Array(),
+				"h3": PackedFloat32Array(),
 			}
+			for k in range(chunk_sheet_count(src_chunk)):
+				chunk[sheet_name(k)] = (src_chunk[sheet_name(k)] as PackedFloat32Array).duplicate()
+			var cells: PackedByteArray = src_chunk.get("cells", PackedByteArray())
+			if cells.size() == chunk_cells * chunk_cells and cells.count(0) != cells.size():
+				if cell_map.is_empty(): cell_map = _cell_map_from(source, warnings)
+				var mapped := PackedByteArray()
+				mapped.resize(cells.size())
+				for j in range(cells.size()): mapped[j] = cell_map[cells[j]]
+				chunk["cells"] = mapped
+			_chunks[daz * chunks_x + dax] = chunk
 			imported += 1
 
 	if imported > 0:
 		_stitch_all_borders("h1")
-		_stitch_all_borders("h2")
-		_stitch_all_borders("h3")
+		for k in range(1, most_sheets()):
+			_stitch_all_borders(sheet_name(k))
 	return imported
+
+
+# Fragment cell value -> this world's: the same texture's entry in this
+# world's palette, added when missing (0, the chunk's own texture, when the
+# palette is full).
+func _cell_map_from(source: EditorWorldData, warnings: Array[String]) -> PackedByteArray:
+	var map := PackedByteArray()
+	map.resize(256)
+	map.fill(0)
+	var have := {}
+	for k in range(cell_palette.size()):
+		have[resolve_texture_path(cell_palette[k]["path"] as String)] = k + 1
+	for k in range(mini(source.cell_palette.size(), 255)):
+		var e := source.cell_palette[k] as Dictionary
+		var p := resolve_texture_path(e["path"] as String)
+		if not have.has(p):
+			if not add_cell_texture(e["path"] as String, e["tile"] as float):
+				warnings.append("Painted cells with %s dropped: the texture palette is full" % (e["path"] as String).get_file())
+				continue
+			have[p] = cell_palette.size()
+		map[k + 1] = have[p] as int
+	return map
 
 
 # Finds/creates the destination biome id that a fragment's chunk should use.

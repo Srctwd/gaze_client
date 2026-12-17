@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# world — the AI / command-line interface to gaze_client's world editor.
+# Usage: world <command> [args]   (see README.md next to this file)
+# Prints one JSON object; exit 0 = worked, 1 = didn't (see "error").
+# Godot's own log goes to $WORLD_LOG (default: a temp file), shown on failure.
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT="$(cd "$HERE/../.." && pwd)"
+GODOT="${GODOT:-godot}"
+cmd="${1:-help}"
+
+if [[ "$cmd" == help || "$cmd" == -h || "$cmd" == --help ]]; then
+  sed -n '/^## Commands/,/^## /p' "$HERE/README.md" | sed '$d'
+  exit 0
+fi
+
+mode=(--headless)
+if [[ "$cmd" == render ]]; then
+  mode=()
+  export DISPLAY="${DISPLAY:-:0}"
+fi
+
+result="$(mktemp)"
+log="${WORLD_LOG:-$(mktemp)}"
+WORLD_RESULT="$result" WORLD_CWD="$PWD" "$GODOT" "${mode[@]}" --path "$PROJECT" \
+  -s res://world_editor/agent/world_cli.gd -- "$@" >"$log" 2>&1
+code=$?
+
+if [[ -s "$result" ]]; then
+  cat "$result"
+else
+  echo '{"ok": false, "error": "godot exited without a result — log below"}'
+  code=1
+fi
+if [[ $code -ne 0 ]]; then
+  grep -E "SCRIPT ERROR|^ERROR|Parse Error|at: " "$log" | head -20 >&2
+fi
+rm -f "$result"
+[[ -z "${WORLD_LOG:-}" ]] && rm -f "$log"
+exit $code

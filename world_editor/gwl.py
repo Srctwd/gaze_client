@@ -1,3 +1,9 @@
+# Minimal Python reader/writer for world.bin, used by the one-off generator
+# scripts (make_village.py, ...). It LAGS the format: load() reads the cave
+# sheets (h2/h3) of type-2 chunks only, so save() on a world with ocean-cave
+# (type 4) chunks silently drops their data. For anything new, use the agent
+# CLI instead: world_editor/agent/world (README.md there), which goes through
+# the editor's own reader/writer.
 import struct
 class R:
     def __init__(s,b): s.b=b; s.p=0

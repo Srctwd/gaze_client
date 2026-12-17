@@ -36,7 +36,7 @@ func _init(editor: WorldEditor) -> void:
 
 # Which feature Ctrl+Z applies to — the one currently being edited.
 func current_feature() -> String:
-	if ed._mode == "terrain": return "terrain"
+	if ed._mode == "terrain" or ed._mode == "cave": return "terrain"  # cave edits are terrain strokes
 	return ed._active_tool().undo_feature()
 
 

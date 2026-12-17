@@ -97,7 +97,7 @@ func _rows() -> Array:
 		["RMB drag", "Look around"],
 		["W A S D", "Move"],
 		["Space / Shift", "Move up / down"],
-		["Tab", "Switch terrain / place mode"],
+		["Tab", "Switch mode: terrain → cave → place"],
 	]
 	var general := [
 		["#File & editing", ""],
@@ -107,6 +107,7 @@ func _rows() -> Array:
 		["Ctrl+Shift+Z, Ctrl+Y", "Redo"],
 		["#Editor", ""],
 		["F1", "Show / hide this list"],
+		["F2", "Show / hide the grid"],
 		["Esc", "Cancel the current action, leave a text field, or show / hide the side panel"],
 		["Side panel", "File, Terrain, or a place page; drag its left edge to resize"],
 		["Click the 3D view / a button", "Hand the keyboard back from a text field"],
@@ -120,7 +121,7 @@ func _rows() -> Array:
 		["X", "Hole (an h1 hole becomes a cave entrance)"],
 		["Ctrl+X / Alt+X", "Hole a single vertex / a cell's 4 corners"],
 		["N", "Snap layers together"],
-		["Alt+N / Ctrl+Alt+N", "Glue / unglue h1 and h2 (move together)"],
+		["Alt+N / Ctrl+Alt+N", "Glue / unglue the layer's pair (h1/h2, h3/h4, ...) so they move together"],
 		["Scroll", "Brush radius"],
 		["#Terrain mode: select, chunks, layers", ""],
 		["LMB", "Select the nearest vertex of the current layer (click a selected one to clear the selection)"],
@@ -128,7 +129,8 @@ func _rows() -> Array:
 		["Height + Enter", "Set the selected vertices to that height"],
 		["C", "Toggle cave chunk"],
 		["O", "Toggle ocean chunk (water at Water Y)"],
-		["P / H", "Cycle layer h1 → h2 → h3"],
+		["P / H  (Shift: back)", "Cycle layer h1 → h2 → h3 → ... over every sheet"],
+		["L / Shift+L", "Add / remove a cave level under the chunk"],
 	]
 	var place := [["#Place mode", ""]]
 	for row in ed._place_picks():
@@ -136,9 +138,23 @@ func _rows() -> Array:
 		for k in row[0]: keys.append(OS.get_keycode_string(k))
 		place.append([" / ".join(keys), row[2]])
 	place.append(["Delete", "Remove what's under the cursor (per tool)"])
+	var cave := [
+		["#Cave mode", ""],
+		["LMB drag", "Dig a tunnel under the ground you point at, Depth metres down"],
+		["R + LMB drag", "Entrance ramp: from the surface at the press down to Depth"],
+		["Ctrl+LMB drag", "Fill tunnels back in"],
+		["E / Q  (Ctrl: fine)", "Shallower / deeper — hold while digging to slope the tunnel"],
+		["Scroll / Alt+Scroll", "Tunnel width / height"],
+		["Ctrl+Scroll", "Depth in 0.25 m steps"],
+		["[ / ]", "Cave level: 1 is under the ground, 2 under level 1's tunnels..."],
+		["B", "Open up: a tunnel that reaches the ground breaks out there"],
+		["V", "Ground over the cave: solid / see-through / hidden"],
+	]
+	if ed._mode == "cave":
+		return cave + terrain + place + camera + general
 	if ed._mode != "place":
-		return terrain + place + camera + general
+		return terrain + cave + place + camera + general
 	var title := ed._panel.current_title()
 	var tool := [["#Current tool: " + (title if not title.is_empty() else "Tool"), ""],
 		["Controls", ed._active_tool().status_hint()]]
-	return tool + place + terrain + camera + general
+	return tool + place + terrain + cave + camera + general

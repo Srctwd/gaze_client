@@ -80,6 +80,7 @@ func _build_toolbar(root: VBoxContainer) -> void:
 	for b in [["Save", ed._files.save_or_prompt, "Save (Ctrl+S)"],
 			["↶", func() -> void: ed._undo.undo_redo(false), "Undo (Ctrl+Z)"],
 			["↷", func() -> void: ed._undo.undo_redo(true), "Redo (Ctrl+Shift+Z / Ctrl+Y)"],
+			["#", ed.toggle_grid, "Show / hide the grid (F2)"],
 			["?", ed._help.toggle, "Shortcuts (F1)"]]:
 		var btn := EdUi.button(bar, b[0] as String, b[1] as Callable, b[2] as String)
 		btn.size_flags_horizontal = Control.SIZE_FILL
@@ -200,6 +201,7 @@ func current_title() -> String:
 func _page_for_state() -> int:
 	if menu_open or ed._wd == null: return page_index("file")
 	if ed._mode == "terrain": return page_index("terrain")
+	if ed._mode == "cave": return page_index("cave")
 	var tool := ed._active_tool()
 	for i in range(_pages.size()):
 		if (_pages[i] as Dictionary).get("tool") == tool: return i
@@ -248,8 +250,8 @@ func pick_page(id: String) -> void:
 func _pick(idx: int) -> void:
 	var p := _pages[idx] as Dictionary
 	menu_open = p["id"] == "file"
-	if p["id"] == "terrain":
-		ed._mode = "terrain"
+	if p["id"] == "terrain" or p["id"] == "cave":
+		ed._mode = p["id"]
 	elif p.has("tool"):
 		ed._mode = "place"
 		if p["tool"] == ed._object_tool:
@@ -260,9 +262,9 @@ func _pick(idx: int) -> void:
 	if not menu_open: ed._set_status(p["title"] as String)
 
 
-# Key label of a page's nav button ("1/2", "5/B", "Tab"), from _place_picks.
+# Key label of a page's nav button ("1/2", "5/B"), from _place_picks. Terrain and
+# Cave show none: Tab cycles them, and four buttons leave no room for it.
 func _page_keys(p: Dictionary) -> String:
-	if p["id"] == "terrain": return "Tab"
 	if not p.has("tool"): return ""
 	var keys := PackedStringArray()
 	for row in ed._place_picks():
@@ -277,7 +279,8 @@ func _sync_toolbar() -> void:
 	var dirty := ed._undo.is_dirty()
 	if ed._wd != null:
 		var name := ed._world_path.get_file() if not ed._world_path.is_empty() else "(new world)"
-		var where := "Terrain · %s" % ed._terrain_mode.layer if ed._mode == "terrain" else "Place · %s" % current_title()
+		var where := "Terrain · %s" % ed._terrain_mode.layer if ed._mode == "terrain" \
+			else "Cave · level %d" % ed._cave_mode.level if ed._mode == "cave" else "Place · %s" % current_title()
 		t = "%s%s   %s" % [name, " •" if dirty else "", where]
 	if _toolbar_label.text != t:
 		_toolbar_label.text = t

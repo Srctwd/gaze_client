@@ -1,7 +1,9 @@
 class_name WorldData
 extends RefCounted
 
-const MAGIC    := 0x47574C41  # "GWLA" (v10) — GWL8 layout, each static object gains a u8 terrain layer
+const MAGIC    := 0x47574C42  # "GWLB" (v11) — GWLA layout, a cave chunk stores a level count + a ceiling and floor per level
+const MAGIC_VA := 0x47574C41  # "GWLA" (v10) — still loads; every cave chunk has one level
+const MAX_CAVE_LEVELS := 15
 const MAGIC_V9 := 0x47574C39  # "GWL9" — still loads; its pillar section is ignored, objects on layer 0
 const MAGIC_V8 := 0x47574C38  # "GWL8" — still loads; objects on layer 0
 const MAGIC_V7 := 0x47574C37  # "GWL7" — still loads; its biome material/spawner fields are skipped
@@ -23,7 +25,7 @@ var origin_cz   : int = 0
 var world_ox    : float = 0.0
 var world_oz    : float = 0.0
 var _chunks     : Array = []
-var _static_objects : Array = []  # {type, x, z, radius, height, layer} — layer: sheet the base stands on (0 h1, 1 h2, 2 h3)
+var _static_objects : Array = []  # {type, x, z, radius, height, layer} — layer: sheet the base stands on (0 h1, then per cave level its ceiling and floor)
 var _static_boxes   : Array = []  # OBB walls: {type, x, z, half_x, half_z, rot_y, height, y_offset, low_height, openings} (low_height >= 0: a ramp, see ramp_mesh.gd)
 var _water_rects    : Array = []
 var _biomes         : Array = []  # [{id, name, props[], prop_weights[]}] — prop scatter only
@@ -96,8 +98,8 @@ func load(path: String) -> bool:
 
 	var magic := f.get_32()
 	var legacy_biomes := magic == MAGIC_V7  # GWL7 biome records carry material + spawner fields
-	if magic != MAGIC and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
-		push_error("WorldData: unsupported world format in " + path + " — only GWL7/GWL8/GWL9/GWLA are supported")
+	if magic != MAGIC and magic != MAGIC_VA and magic != MAGIC_V9 and magic != MAGIC_V8 and magic != MAGIC_V7:
+		push_error("WorldData: unsupported world format in " + path + " — only GWL7/GWL8/GWL9/GWLA/GWLB are supported")
 		f.close()
 		return false
 	chunk_cells       = f.get_32()
@@ -109,7 +111,8 @@ func load(path: String) -> bool:
 	var static_offset := f.get_32()
 	var box_offset    := f.get_32()
 	if magic == MAGIC_V9: f.get_32()  # pillar_offset — pillars are gone
-	var object_layers := magic == MAGIC
+	var object_layers := magic == MAGIC or magic == MAGIC_VA
+	var cave_levels   := magic == MAGIC  # GWLB: cave chunk data starts with a u8 level count
 	origin_cx = raw_ocx if raw_ocx < 0x80000000 else int(raw_ocx) - 0x100000000
 	origin_cz = raw_ocz if raw_ocz < 0x80000000 else int(raw_ocz) - 0x100000000
 	world_ox = origin_cx * chunk_cells * cell_size
@@ -138,22 +141,19 @@ func load(path: String) -> bool:
 
 		f.seek(offsets[i])
 
-		var h1 : Array[float] = []
-		h1.resize(cells)
-		for j in range(cells):
-			h1[j] = f.get_float()
-
-		var h2 : Array[float] = []
-		var h3 : Array[float] = []
-		if types[i] == 2:
-			h2.resize(cells)
+		# Sheets "h1".."hN": the surface, then per cave level its ceiling and floor.
+		var count := 1
+		if types[i] == 2 or types[i] == 4:
+			var levels := f.get_8() if cave_levels else 1
+			count = 1 + 2 * clampi(levels, 1, MAX_CAVE_LEVELS)
+		var chunk := { "type": types[i], "biome": biomes_[i], "sheets": count }
+		for k in range(count):
+			var h : Array[float] = []
+			h.resize(cells)
 			for j in range(cells):
-				h2[j] = f.get_float()
-			h3.resize(cells)
-			for j in range(cells):
-				h3[j] = f.get_float()
-
-		_chunks.append({ "type": types[i], "biome": biomes_[i], "h1": h1, "h2": h2, "h3": h3 })
+				h[j] = f.get_float()
+			chunk["h%d" % (k + 1)] = h
+		_chunks.append(chunk)
 
 	_static_objects.clear()
 	f.seek(static_offset)
@@ -165,7 +165,7 @@ func load(path: String) -> bool:
 		var radius := f.get_float()
 		var height := f.get_float()
 		var layer  := f.get_8() if object_layers else 0
-		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height, "layer": layer if layer <= 2 else 0 })
+		_static_objects.append({ "type": type, "x": ox_, "z": oz_, "radius": radius, "height": height, "layer": layer if layer <= 2 * MAX_CAVE_LEVELS else 0 })
 
 	# Each of the sections below is optional/trailing. A plain eof_reached()
 	# check isn't enough on its own, since the file doesn't end after the last
@@ -268,12 +268,13 @@ func load(path: String) -> bool:
 
 	f.close()
 
-	_stitch_all_borders("h1")
-	_stitch_all_borders("h2")
-	_stitch_all_borders("h3")
+	var most := 1
+	for c in _chunks: most = maxi(most, c.sheets as int)
+	for k in range(most):
+		_stitch_all_borders("h%d" % (k + 1))
 
 	_material      = WorldShaders.surface_mat()
-	_mat_cave = WorldShaders.cave_mat(Color(0.40, 0.33, 0.25))   # ceiling (h2) and floor (h3) alike
+	_mat_cave = WorldShaders.cave_mat(Color(0.40, 0.33, 0.25))   # every cave ceiling and floor alike
 	_fallback_scene = load(_FALLBACK_PATH)
 	_load_wall_types()
 	_load_object_types()
@@ -450,14 +451,16 @@ func chunk_index(c: Vector2i) -> int:
 
 # Worker-thread safe: only reads the (already stitched, never mutated again)
 # height arrays and returns fresh packed arrays — no nodes, resources or
-# server calls. Keys: "h1"/"h2"/"h3" -> mesh arrays (h2/h3 only for caves),
+# server calls. Keys: "h1".."hN" -> mesh arrays (h2 on only for caves),
 # plus "h1_heightmap" -> PackedFloat32Array when the floor has no holes and
 # can use a cheap HeightMapShape3D instead of a trimesh collider.
 func build_chunk_arrays(i: int) -> Dictionary:
 	var chunk := _chunks[i] as Dictionary
 	var at := Transform3D(Basis.IDENTITY, _chunk_origin(i))
 	var out := {}
-	for layer in (["h1", "h2", "h3"] if chunk.type == 2 else ["h1"]):
+	out["sheets"] = chunk.sheets as int
+	for k in range(chunk.sheets as int):
+		var layer := "h%d" % (k + 1)
 		# "hN" collides (indexed, exact); "hN_draw" is what's drawn: the same
 		# surface through the PS2 geometry path (ps2_mesh.gd).
 		var arrays := _build_mesh_arrays(chunk[layer])
@@ -510,11 +513,12 @@ func make_chunk_node(i: int, arrays: Dictionary) -> Node3D:
 		node.add_child(_with_heightmap_collision(floor_mi, arrays.h1_heightmap))
 	else:
 		node.add_child(_with_collision(floor_mi, arrays.h1))
-	if arrays.has("h2"):
-		var ceil_mi := _make_chunk(arrays.h2_draw, origin, _mat_cave)
-		ceil_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-		node.add_child(_with_collision(ceil_mi, arrays.h2))
-		node.add_child(_with_collision(_make_chunk(arrays.h3_draw, origin, _mat_cave), arrays.h3))
+	for k in range(1, arrays.get("sheets", 1) as int):
+		var layer := "h%d" % (k + 1)
+		var mi := _make_chunk(arrays[layer + "_draw"], origin, _mat_cave)
+		if k % 2 == 1:  # a ceiling
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+		node.add_child(_with_collision(mi, arrays[layer]))
 
 	# Seeded per chunk so a chunk scatters the same props every time it
 	# streams back in, instead of reshuffling whenever the player returns.
@@ -677,25 +681,25 @@ func _stitch_all_borders(layer: String) -> void:
 	var stride := chunk_cells + 1
 	for cz in range(chunks_z):
 		for cx in range(chunks_x - 1):
-			var lh: Array = (_chunks[cz * chunks_x + cx] as Dictionary)[layer]
-			var rh: Array = (_chunks[cz * chunks_x + cx + 1] as Dictionary)[layer]
+			var lh: Array = (_chunks[cz * chunks_x + cx] as Dictionary).get(layer, [])
+			var rh: Array = (_chunks[cz * chunks_x + cx + 1] as Dictionary).get(layer, [])
 			if lh.is_empty() or rh.is_empty(): continue
 			for vz in range(stride):
 				rh[vz * stride] = lh[vz * stride + chunk_cells]
 	for cz in range(chunks_z - 1):
 		for cx in range(chunks_x):
-			var th: Array = (_chunks[cz * chunks_x + cx] as Dictionary)[layer]
-			var bh: Array = (_chunks[(cz + 1) * chunks_x + cx] as Dictionary)[layer]
+			var th: Array = (_chunks[cz * chunks_x + cx] as Dictionary).get(layer, [])
+			var bh: Array = (_chunks[(cz + 1) * chunks_x + cx] as Dictionary).get(layer, [])
 			if th.is_empty() or bh.is_empty(): continue
 			for vx in range(stride):
 				bh[vx] = th[chunk_cells * stride + vx]
 
 
-# Floor of sheet `layer` (0 h1, 1 h2, 2 h3) at (wx, wz), falling through a
-# hole in it to the first sheet under it — the server's World::object_base.
+# Floor of sheet `layer` (0 h1, 1 h2, 2 h3, ...) at (wx, wz), falling through
+# a hole in it to the first sheet under it — the server's World::object_base.
 func _sheet_floor_at(wx: float, wz: float, layer: int) -> float:
-	for n in range(clampi(layer, 0, 2), 3):
-		var h := _sheet_height_at(wx, wz, ["h1", "h2", "h3"][n])
+	for n in range(maxi(layer, 0), 1 + 2 * MAX_CAVE_LEVELS):
+		var h := _sheet_height_at(wx, wz, "h%d" % (n + 1))
 		if not is_nan(h): return h
 	return 0.0
 
@@ -704,7 +708,7 @@ func _get_height_at(wx: float, wz: float) -> float:
 	return _sheet_height_at(wx, wz, "h1")
 
 
-# NAN on a sheet the chunk doesn't have (h2/h3 outside caves) or over a hole.
+# NAN on a sheet the chunk doesn't have (h2 on outside caves) or over a hole.
 func _sheet_height_at(wx: float, wz: float, sheet: String) -> float:
 	var lx := wx - world_ox
 	var lz := wz - world_oz
@@ -721,7 +725,7 @@ func _sheet_height_at(wx: float, wz: float, sheet: String) -> float:
 	gx = clampi(gx, 0, chunk_cells - 1)
 	gz = clampi(gz, 0, chunk_cells - 1)
 	var stride := chunk_cells + 1
-	var h : Array = (_chunks[cz * chunks_x + cx] as Dictionary)[sheet]
+	var h : Array = (_chunks[cz * chunks_x + cx] as Dictionary).get(sheet, [])
 	if h.is_empty(): return NAN
 	var tl  := gz * stride + gx
 	var h00 := h[tl]           as float
