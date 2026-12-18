@@ -25,6 +25,10 @@ uniform vec3  gust_color  = vec3(0.86, 0.94, 0.58);  // bright sheen riding the 
 uniform float tip_start   = 0.25;   // blade height where the tip colour starts
 uniform float tip_amount  = 0.80;   // how far toward the tip colour the tip goes
 uniform float root_ao     = 0.75;   // darkening at the very root
+// 1 = blades blend from the ground colour at the root to the tip colour (and
+// darken at the root); 0 = one flat colour per blade (still faded into the
+// ground with distance).
+uniform float blade_gradient = 0.5;
 uniform float blade_shade = 0.18;   // per-blade brightness variation
 
 uniform vec2  wind_dir      = vec2(1.0, 0.35);
@@ -171,10 +175,10 @@ void fragment() {
 	tip *= mix(field_dark, field_light, v_field);
 	// Far blades fade to the ground colour as they sink, so the field's edge
 	// doesn't sparkle.
-	float t   = smoothstep(tip_start, 1.0, v_h) * tip_amount * v_grow;
+	float t   = mix(1.0, smoothstep(tip_start, 1.0, v_h) * tip_amount, blade_gradient) * v_grow;
 	vec3 base = mix(v_ground, tip, t);
 	base *= 1.0 + blade_shade * (v_rand - 0.5) * t;
-	base *= mix(root_ao, 1.0, smoothstep(0.0, 0.35, v_h));
+	base *= mix(1.0, mix(root_ao, 1.0, smoothstep(0.0, 0.35, v_h)), blade_gradient);
 	// Blade detail: midrib, veins, edges, dry tips. Variant per blade.
 	float variant = floor(fract(v_rand * 7.31) * blade_variants);
 	vec2  buv = vec2((variant + clamp(v_across, 0.02, 0.98)) / blade_variants, 1.0 - v_h);

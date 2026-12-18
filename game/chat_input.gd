@@ -24,6 +24,7 @@ var _label:      RichTextLabel
 var _hide_timer: Timer
 var _typing      := false
 var _debug_label: Label  # /debug FPS overlay, created on first use
+var _grass_tuner: CanvasLayer  # /grass tuning panel, created on first use
 
 func _ready() -> void:
 	_setup_input_capture()
@@ -127,6 +128,12 @@ func _run_client_command(text: String) -> bool:
 	match text.to_lower():
 		"/debug":
 			_toggle_debug_overlay()
+			return true
+		"/grass":
+			if _grass_tuner == null:
+				_grass_tuner = preload("res://ui/grass_tuner.gd").new()
+				add_child(_grass_tuner)
+			_grass_tuner.toggle()
 			return true
 	return false
 

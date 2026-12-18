@@ -89,6 +89,12 @@ static func set_push(pos: Vector3) -> void:
 		_material.set_shader_parameter("push_pos", pos)
 
 
+# The shared blade material (null until the first grass is built), for live
+# tuning (ui/grass_tuner.gd, the /grass chat command).
+static func material() -> ShaderMaterial:
+	return _material
+
+
 # --- tuft mesh ---------------------------------------------------------------
 
 # One tuft, tallest blade 1 high (instances scale it by HEIGHT), roots
