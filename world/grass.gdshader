@@ -11,6 +11,13 @@ render_mode world_vertex_coords, ambient_light_disabled, specular_disabled, fog_
 
 uniform sampler2D ground_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D gust_tex : filter_linear, repeat_enable;
+// Blade detail atlas (tools/textures/make_grass_blade.py): blade_variants
+// blades side by side, x across / y along (top = tip). 0.5 grey = no change;
+// multiplied over the colour gradient below. blade_detail 0 = the plain
+// stylised gradient (the look before the atlas), 1 = full detail.
+uniform sampler2D blade_tex : filter_linear_mipmap, repeat_enable;
+uniform float blade_detail = 0.0;
+uniform float blade_variants = 8.0;
 uniform vec3  ground_tint = vec3(0.85, 1.2, 0.75);   // WorldShaders._GRASS_TINT (unpainted ground)
 uniform vec3  tip_color   = vec3(0.66, 0.80, 0.34);  // gamma
 uniform vec3  tip_color_b = vec3(0.52, 0.72, 0.28);  // per-blade variation
@@ -55,6 +62,7 @@ varying vec3  v_light_ns;
 varying float v_fog;
 varying vec3  v_ground;
 varying float v_h;
+varying float v_across;
 varying float v_rand;
 varying float v_gust;
 varying float v_field;
@@ -151,6 +159,7 @@ void vertex() {
 	g = ps2_to_gamma(g);
 	v_ground = INSTANCE_CUSTOM.z > 0.5 ? g * ground_tint : g;
 	v_h = h;
+	v_across = COLOR.b;
 	v_rand = fract(COLOR.r + INSTANCE_CUSTOM.x * 7.13);
 	v_gust = gust;
 	v_field = smoothstep(0.25, 0.75, texture(gust_tex, tuft.xz * field_scale + vec2(0.37, 0.71)).r);
@@ -166,6 +175,11 @@ void fragment() {
 	vec3 base = mix(v_ground, tip, t);
 	base *= 1.0 + blade_shade * (v_rand - 0.5) * t;
 	base *= mix(root_ao, 1.0, smoothstep(0.0, 0.35, v_h));
+	// Blade detail: midrib, veins, edges, dry tips. Variant per blade.
+	float variant = floor(fract(v_rand * 7.31) * blade_variants);
+	vec2  buv = vec2((variant + clamp(v_across, 0.02, 0.98)) / blade_variants, 1.0 - v_h);
+	vec3  detail = texture(blade_tex, buv).rgb * 2.0;   // linear-ish: no source_color, 0.5 = ×1
+	base *= mix(vec3(1.0), detail, blade_detail * smoothstep(0.0, 0.2, v_h) * v_grow);
 	base = mix(base, gust_color, v_gust * t * 0.30);
 	base = clamp(base, 0.0, 1.0);
 

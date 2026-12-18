@@ -1,5 +1,5 @@
 # Stylised low-poly grass on the terrain's tileable_grass ground: tufts of
-# BLADES_NEAR (28) tapered blades (built here in code — 3 triangles a blade, no texture),
+# BLADES_NEAR (28) tapered blades (built here in code — 3 triangles a blade, optional grass_blade.png detail — blade_detail, off),
 # scattered over every cell whose ground texture is tileable_grass (the
 # default unpainted ground or a painted tileable_grass cell) and drawn as
 # MultiMeshes with grass.gdshader: root colour = the ground under it, so
@@ -23,6 +23,7 @@
 
 const _GROUND_TEX   = preload("res://assets/textures/tileable_grass.png")
 const _SHADER       = preload("res://world/grass.gdshader")
+const _BLADE_TEX    = preload("res://assets/textures/grass_blade.png")   # tools/textures/make_grass_blade.py
 
 # A cell's texture counts as "tiledgrass" when its path contains this.
 const GRASS_TEXTURE_KEY := "tileable_grass"
@@ -154,6 +155,7 @@ static func _make_material() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = _SHADER
 	m.set_shader_parameter("ground_tex", _GROUND_TEX)
+	m.set_shader_parameter("blade_tex", _BLADE_TEX)
 	m.set_shader_parameter("thin_dist", Vector3(THIN_A, THIN_B, THIN_C))
 	m.set_shader_parameter("thin_keep", Vector2(MID_KEEP, FAR_KEEP))
 	m.set_shader_parameter("fade_start", FADE_START)
